@@ -175,55 +175,64 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: skin.bodyHex,
-      metalness: skin.clearcoat > 0.7 ? 0.72 : 0.42,
-      roughness: skin.clearcoat > 0.7 ? 0.22 : 0.44,
-      clearcoat: skin.clearcoat,
-      clearcoatRoughness: skin.clearcoat > 0.7 ? 0.1 : 0.32,
+      metalness: skin.clearcoat > 0.7 ? 0.82 : 0.56,
+      roughness: skin.clearcoat > 0.7 ? 0.16 : 0.36,
+      clearcoat: Math.max(0.85, skin.clearcoat),
+      clearcoatRoughness: skin.clearcoat > 0.7 ? 0.06 : 0.22,
       reflectivity: 1.0,
+      envMapIntensity: 1.45,
     }),
   );
   const trimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: skin.trimHex,
-      metalness: 0.58,
-      roughness: 0.42,
+      metalness: 0.72,
+      roughness: 0.32,
+      envMapIntensity: 1.25,
     }),
   );
   const darkMetalMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#13161b',
-      metalness: 0.85,
-      roughness: 0.30,
+      color: '#10141a',
+      metalness: 0.88,
+      roughness: 0.26,
+      envMapIntensity: 1.2,
     }),
   );
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#c2cbd6',
-      metalness: 0.96,
-      roughness: 0.14,
+      color: '#d8e2ee',
+      metalness: 0.98,
+      roughness: 0.10,
+      envMapIntensity: 1.5,
     }),
   );
   const caliperMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#b81d18',
-      metalness: 0.5,
-      roughness: 0.28,
+    new THREE.MeshPhysicalMaterial({
+      color: '#d4221a',
+      metalness: 0.55,
+      roughness: 0.22,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
     }),
   );
   const rotorMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#767e87',
-      metalness: 0.9,
-      roughness: 0.35,
+      color: '#8e98a4',
+      metalness: 0.94,
+      roughness: 0.26,
+      envMapIntensity: 1.35,
     }),
   );
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: '#09111a',
-      metalness: 0.18,
-      roughness: 0.04,
+      color: '#07111e',
+      metalness: 0.32,
+      roughness: 0.03,
       clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
       reflectivity: 1.0,
+      envMapIntensity: 1.85,
     }),
   );
 
@@ -241,26 +250,26 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
   );
   const headlightMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#fff9eb',
-      emissive: '#ffefc2',
-      emissiveIntensity: 2.6,
-      roughness: 0.08,
+      color: '#ffffff',
+      emissive: '#e8f4ff',
+      emissiveIntensity: 3.1,
+      roughness: 0.05,
     }),
   );
   const drlAmberMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#ffae38',
-      emissive: '#ff9618',
-      emissiveIntensity: 2.0,
-      roughness: 0.12,
+      color: '#ffbe4d',
+      emissive: '#ff9d1c',
+      emissiveIntensity: 2.35,
+      roughness: 0.10,
     }),
   );
   const taillightMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#e01b1b',
-      emissive: '#d61313',
-      emissiveIntensity: 2.2,
-      roughness: 0.12,
+      color: '#ff2222',
+      emissive: '#e61010',
+      emissiveIntensity: 2.6,
+      roughness: 0.08,
     }),
   );
 

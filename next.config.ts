@@ -24,7 +24,7 @@ const nextConfig = (phase: string): NextConfig => ({
   },
   productionBrowserSourceMaps: false,
   outputFileTracingExcludes: {
-    '*': [
+    '**': [
       'node_modules/three/**',
       'node_modules/lucide-react/**',
       'node_modules/motion/**',
@@ -38,6 +38,32 @@ const nextConfig = (phase: string): NextConfig => ({
       'node_modules/tsx/**',
       'node_modules/esbuild/**',
       'node_modules/caniuse-lite/**',
+      'node_modules/next/dist/compiled/amphtml-validator/**',
+      'node_modules/next/dist/compiled/babel/**',
+      'node_modules/next/dist/compiled/babel-packages/**',
+      'node_modules/next/dist/compiled/next-devtools/**',
+      'node_modules/next/dist/compiled/postcss-preset-env/**',
+      'node_modules/next/dist/compiled/cssnano-simple/**',
+      'node_modules/next/dist/compiled/schema-utils3/**',
+      'node_modules/next/dist/compiled/webpack/**',
+      'node_modules/next/dist/compiled/terser/**',
+      'node_modules/next/dist/compiled/edge-runtime/**',
+      'node_modules/next/dist/compiled/@edge-runtime/**',
+      'node_modules/next/dist/compiled/acorn/**',
+      'node_modules/next/dist/compiled/comment-json/**',
+      'node_modules/next/dist/compiled/conf/**',
+      'node_modules/next/dist/compiled/tar/**',
+      'node_modules/next/dist/compiled/crypto-browserify/**',
+      'node_modules/drizzle-orm/mysql-core/**',
+      'node_modules/drizzle-orm/sqlite-core/**',
+      'node_modules/drizzle-orm/singlestore-core/**',
+      'node_modules/drizzle-orm/gel-core/**',
+      'node_modules/firebase-admin/lib/messaging/**',
+      'node_modules/firebase-admin/lib/storage/**',
+      'node_modules/firebase-admin/lib/database/**',
+      'node_modules/firebase-admin/lib/firestore/**',
+      'node_modules/firebase-admin/lib/remote-config/**',
+      'node_modules/firebase-admin/lib/machine-learning/**',
       'public/images/**',
       'src/assets/**',
       '.next-dev/**',
@@ -51,10 +77,11 @@ const nextConfig = (phase: string): NextConfig => ({
   },
   experimental: {
     webpackBuildWorker: true,
+    parallelServerBuildTraces: true,
     webpackMemoryOptimizations: true,
     cpus: 1,
     workerThreads: false,
-    optimizePackageImports: ['lucide-react', '@vis.gl/react-google-maps'],
+    optimizePackageImports: ['lucide-react', '@vis.gl/react-google-maps', 'motion'],
   },
   webpack: (config, {dev}) => {
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
@@ -64,12 +91,7 @@ const nextConfig = (phase: string): NextConfig => ({
         ignored: /.*/,
       };
     }
-    if (!dev) {
-      config.cache = false;
-    } else {
-      // Avoid accumulating large webpack pack caches on tmpfs during single-shot dev previews.
-      config.cache = false;
-    }
+    config.cache = false;
     return config;
   },
 });

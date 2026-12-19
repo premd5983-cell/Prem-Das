@@ -198,7 +198,7 @@ export function LoadingAndStartScreen({
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35 }}
-            className="w-full rounded-2xl border border-white/20 bg-[linear-gradient(135deg,rgba(255,255,255,0.12)_0%,rgba(10,16,28,0.78)_55%,rgba(6,10,18,0.90)_100%)] p-6 sm:p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_24px_70px_rgba(0,0,0,0.65)] backdrop-blur-md"
+            className="w-full rounded-2xl border border-white/20 bg-[linear-gradient(135deg,rgba(20,28,44,0.88)_0%,rgba(10,16,28,0.92)_55%,rgba(6,10,18,0.96)_100%)] p-6 sm:p-8 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_24px_70px_rgba(0,0,0,0.65)]"
           >
             <div className="flex items-center justify-between">
               <div
@@ -268,7 +268,7 @@ export function LoadingAndStartScreen({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="flex w-full max-w-md flex-col items-center rounded-3xl border border-white/20 bg-[linear-gradient(155deg,rgba(255,255,255,0.12)_0%,rgba(12,18,30,0.72)_55%,rgba(8,12,22,0.88)_100%)] px-8 py-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_28px_80px_rgba(0,0,0,0.65)] backdrop-blur-xl"
+            className="flex w-full max-w-md flex-col items-center rounded-3xl border border-white/20 bg-[linear-gradient(155deg,rgba(22,30,48,0.88)_0%,rgba(12,18,30,0.92)_55%,rgba(8,12,22,0.96)_100%)] px-8 py-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_28px_80px_rgba(0,0,0,0.65)]"
           >
             <IronReignLogo size="lg" glint />
 

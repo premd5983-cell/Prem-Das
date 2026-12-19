@@ -218,7 +218,20 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }),
   );
 
-  // Helper to attach glossy eye spheres symmetrically
+  const catchlightMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+    }),
+  );
+  const socketRimMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#1b1d22',
+      roughness: 0.72,
+      metalness: 0.05,
+    }),
+  );
+
+  // Helper to attach realistic glossy eyes with cornea catchlight dots & depth rim
   const addEyes = (
     parent: THREE.Group,
     x: number,
@@ -227,11 +240,21 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     radius: number,
     mat: THREE.Material,
   ) => {
-    const geo = trackGeo(new THREE.SphereGeometry(radius, 10, 8));
+    const geo = trackGeo(new THREE.SphereGeometry(radius, 12, 10));
+    const socketGeo = trackGeo(new THREE.SphereGeometry(radius * 1.18, 10, 8));
+    const glintGeo = trackGeo(new THREE.SphereGeometry(radius * 0.28, 8, 6));
     for (const s of [-1, 1]) {
+      const socket = new THREE.Mesh(socketGeo, socketRimMat);
+      socket.position.set(s * x, y, z - radius * 0.24);
+      parent.add(socket);
+
       const eye = new THREE.Mesh(geo, mat);
       eye.position.set(s * x, y, z);
       parent.add(eye);
+
+      const glint = new THREE.Mesh(glintGeo, catchlightMat);
+      glint.position.set(s * x + radius * 0.26, y + radius * 0.3, z + radius * 0.84);
+      parent.add(glint);
     }
   };
 

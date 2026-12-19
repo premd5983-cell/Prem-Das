@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { onAuthStateChanged } from 'firebase/auth';
 import { RotateCw, Smartphone } from 'lucide-react';
 import {
@@ -57,6 +58,16 @@ import {
   triggerPlayerEmote,
 } from '@/lib/world/physics';
 import { OpenWorldSceneRenderer, ShowcaseKind } from '@/lib/three/openWorldScene';
+import {
+  DEFAULT_INDEPENDENT_YAWS,
+  detectTouchDevice,
+  mergeLoadoutSources,
+  sanitizeLoadout,
+  stepIndependentYaws,
+  type IndependentYawState,
+  type LobbyViewMode,
+  type ShowcaseObjectTarget,
+} from '@/lib/world/deviceAndLoadout';
 import { TacticalAudioEngine } from '@/lib/audio/tacticalAudio';
 import { MultiplayerClient } from '@/lib/multiplayer/client';
 import { SquadVoiceChat, type SquadVoiceSnapshot } from '@/lib/multiplayer/voiceChat';
@@ -140,6 +151,8 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const [hudEditMode, setHudEditMode] = useState(false);
   const [muted, setMuted] = useState(false);
   const [pointerLocked, setPointerLocked] = useState(false);
+  const [webglReady, setWebglReady] = useState(false);
+  const [mobileSprinting, setMobileSprinting] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
   const [isPortraitPhone, setIsPortraitPhone] = useState(false);
   const [portraitDismissed, setPortraitDismissed] = useState(false);
@@ -184,7 +197,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   >([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [mpError, setMpError] = useState<string | null>(null);
-  const [lobbyViewMode, setLobbyViewMode] = useState<'live' | 'inspect'>('live');
+  const [lobbyViewMode, setLobbyViewMode] = useState<LobbyViewMode>('live');
   const [voiceState, setVoiceState] = useState<SquadVoiceSnapshot>({
     joined: false,
     micMuted: false,
@@ -216,8 +229,10 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const flowRef = useRef(flowState);
   const tabRef = useRef(activeTab);
   const armoryInspectRef = useRef(armoryInspectMode);
-  const lobbyViewModeRef = useRef<'live' | 'inspect'>('live');
+  const lobbyViewModeRef = useRef<LobbyViewMode>('live');
   const mapThemeRef = useRef(mapThemeId);
+  const hasHydratedStorageRef = useRef(false);
+  const localUpdatedAtRef = useRef<string | null>(null);
   const settingsRef = useRef(settings);
   const modalOpenRef = useRef(false);
   const loadoutRef = useRef({
@@ -237,9 +252,17 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     lobbyEmote,
   });
 
-  // 360° viewer rotation, inertia & zoom refs
-  const showcaseYawRef = useRef(0);
-  const showcaseYawVelRef = useRef(0);
+  // Independent per-object 360° viewer rotation, inertia & zoom refs
+  const showcaseYawsRef = useRef<IndependentYawState>({ ...DEFAULT_INDEPENDENT_YAWS });
+  const showcaseYawVelsRef = useRef<IndependentYawState>({
+    operator: 0,
+    pet: 0,
+    vehicle: 0,
+    weapon: 0,
+    backpack: 0,
+    implant: 0,
+  });
+  const dragTargetRef = useRef<ShowcaseObjectTarget | null>(null);
   const showcasePitchRef = useRef(0.08);
   const showcaseZoomRef = useRef(1.0);
   const showcaseAutoRotateRef = useRef(false);
@@ -257,6 +280,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const adsToggleRef = useRef(false);
   const crouchToggleRef = useRef(false);
   const proneToggleRef = useRef(false);
+  const sprintToggleRef = useRef(false);
   const touchMoveRef = useRef({ forward: 0, right: 0 });
   const pendingLookRef = useRef({ yaw: 0, pitch: 0 });
   const pendingOnceRef = useRef({
@@ -389,16 +413,23 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     lobbyEmote,
   ]);
 
-  // Responsive touch/mobile + portrait phone detection
+  // Auto-detect Android phone / mobile touch device vs Windows PC desktop
   useEffect(() => {
     const checkMobile = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
-      const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-      setIsMobileViewport(hasTouch || w < 960);
-      const portraitNarrow = h > w && w < 768;
-      setIsPortraitPhone(portraitNarrow);
-      if (!portraitNarrow) setPortraitDismissed(false);
+      const hasCoarse = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)').matches : false;
+      const env = detectTouchDevice({
+        userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+        maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+        hasCoarsePointer: hasCoarse,
+        hasOntouchstart: 'ontouchstart' in window,
+        width: w,
+        height: h,
+      });
+      setIsMobileViewport(env.isTouchMobile);
+      setIsPortraitPhone(env.isPortraitPhone);
+      if (!env.isPortraitPhone) setPortraitDismissed(false);
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
@@ -432,92 +463,125 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     return () => window.removeEventListener('gmp-quota-exceeded', onQuota);
   }, []);
 
-  // Load saved local preferences
+  // Load saved local preferences in a microtask while blocking save writes until hydration finishes
   useEffect(() => {
+    if (hasHydratedStorageRef.current) return;
+    let cancelled = false;
     queueMicrotask(() => {
+      if (cancelled || hasHydratedStorageRef.current) return;
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('iron_regime_profile_v3');
-        if (!raw) return;
-        const saved = JSON.parse(raw) as Partial<{
-          playerName: string;
-          operatorId: OperatorId;
-          operatorSkinId: OperatorSkinId;
-          implantId: ImplantId;
-          visorTintId: VisorTintId;
-          tacticalGear: TacticalGearLoadout;
-          weaponId: WeaponId;
-          weaponSkinId: WeaponSkinId;
-          weaponAttachments: WeaponAttachments;
-          backpackId: BackpackId;
-          vehicleId: VehicleId;
-          vehicleSkinId: VehicleSkinId;
-          petId: PetId;
-          mapThemeId: MapThemeId;
-          region: string;
-          settings: Partial<GameSettings>;
-          hudLayout: Partial<HudLayoutConfig>;
-          profile: Partial<PlayerProfileData>;
-          botTeammateEnabled: boolean;
-        }>;
-        if (saved.playerName) setPlayerName(saved.playerName);
-        if (saved.operatorId && OPERATORS[saved.operatorId]) setOperatorId(saved.operatorId);
-        if (saved.mapThemeId && MAP_THEMES[saved.mapThemeId]) setMapThemeId(saved.mapThemeId);
-        if (saved.implantId && IMPLANTS[saved.implantId]) setImplantId(saved.implantId);
-        if (saved.visorTintId && VISOR_TINTS[saved.visorTintId]) setVisorTintId(saved.visorTintId);
-        if (saved.tacticalGear) setTacticalGear({ ...DEFAULT_TACTICAL_GEAR, ...saved.tacticalGear });
-        if (saved.weaponId) setWeaponId(saved.weaponId);
-        if (saved.weaponAttachments) setWeaponAttachments(saved.weaponAttachments);
-        if (saved.backpackId && BACKPACKS[saved.backpackId]) setBackpackId(saved.backpackId);
-        if (saved.vehicleId && VEHICLES[saved.vehicleId]) setVehicleId(saved.vehicleId);
-        if (saved.operatorSkinId) setOperatorSkinId(saved.operatorSkinId);
-        if (saved.weaponSkinId) setWeaponSkinId(saved.weaponSkinId);
-        if (saved.vehicleSkinId) setVehicleSkinId(saved.vehicleSkinId);
-        if (saved.petId && PETS[saved.petId]) setPetId(saved.petId);
-        if (saved.region) setRegion(saved.region);
-        if (saved.settings) setSettings((prev) => ({ ...prev, ...saved.settings }));
-        if (saved.hudLayout) setHudLayout((prev) => ({ ...prev, ...saved.hudLayout }));
-        if (typeof saved.botTeammateEnabled === 'boolean') setBotTeammateEnabled(saved.botTeammateEnabled);
-        if (saved.profile) {
-          setProfile((prev) => ({
-            ...prev,
-            ...saved.profile,
-            dailyMissions:
-              Array.isArray(saved.profile?.dailyMissions) && saved.profile.dailyMissions.length > 0
-                ? saved.profile.dailyMissions
-                : prev.dailyMissions,
-          }));
+        if (raw) {
+          const saved = JSON.parse(raw) as Partial<{
+            playerName: string;
+            operatorId: OperatorId;
+            operatorSkinId: OperatorSkinId;
+            implantId: ImplantId;
+            visorTintId: VisorTintId;
+            tacticalGear: TacticalGearLoadout;
+            weaponId: WeaponId;
+            weaponSkinId: WeaponSkinId;
+            weaponAttachments: WeaponAttachments;
+            backpackId: BackpackId;
+            vehicleId: VehicleId;
+            vehicleSkinId: VehicleSkinId;
+            petId: PetId;
+            mapThemeId: MapThemeId;
+            updatedAt: string;
+            region: string;
+            settings: Partial<GameSettings>;
+            hudLayout: Partial<HudLayoutConfig>;
+            profile: Partial<PlayerProfileData>;
+            botTeammateEnabled: boolean;
+          }>;
+          const clean = sanitizeLoadout(saved);
+          if (saved.updatedAt) localUpdatedAtRef.current = saved.updatedAt;
+          if (saved.playerName) setPlayerName(saved.playerName);
+          setOperatorId(clean.operatorId);
+          setOperatorSkinId(clean.operatorSkinId);
+          setImplantId(clean.implantId);
+          setVisorTintId(clean.visorTintId);
+          setWeaponId(clean.weaponId);
+          setWeaponSkinId(clean.weaponSkinId);
+          setBackpackId(clean.backpackId);
+          setVehicleId(clean.vehicleId);
+          setVehicleSkinId(clean.vehicleSkinId);
+          setPetId(clean.petId);
+          setMapThemeId(clean.mapThemeId);
+          mapThemeRef.current = clean.mapThemeId;
+          loadoutRef.current = {
+            ...loadoutRef.current,
+            operatorId: clean.operatorId,
+            operatorSkinId: clean.operatorSkinId,
+            implantId: clean.implantId,
+            visorTintId: clean.visorTintId,
+            weaponId: clean.weaponId,
+            weaponSkinId: clean.weaponSkinId,
+            backpackId: clean.backpackId,
+            vehicleId: clean.vehicleId,
+            vehicleSkinId: clean.vehicleSkinId,
+            petId: clean.petId,
+          };
+          if (saved.tacticalGear) setTacticalGear({ ...DEFAULT_TACTICAL_GEAR, ...saved.tacticalGear });
+          if (saved.weaponAttachments) setWeaponAttachments(saved.weaponAttachments);
+          if (saved.region) setRegion(saved.region);
+          if (saved.settings) setSettings((prev) => ({ ...prev, ...saved.settings }));
+          if (saved.hudLayout) setHudLayout((prev) => ({ ...prev, ...saved.hudLayout }));
+          if (typeof saved.botTeammateEnabled === 'boolean') setBotTeammateEnabled(saved.botTeammateEnabled);
+          if (saved.profile) {
+            setProfile((prev) => ({
+              ...prev,
+              ...saved.profile,
+              dailyMissions:
+                Array.isArray(saved.profile?.dailyMissions) && saved.profile.dailyMissions.length > 0
+                  ? saved.profile.dailyMissions
+                  : prev.dailyMissions,
+            }));
+          }
         }
       } catch {
         // Ignore storage errors
+      } finally {
+        hasHydratedStorageRef.current = true;
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Save local preferences + sync loadout to Cloud Firestore when signed in
+  // Save local preferences + optimistically sync valid loadout to Cloud Firestore when signed in
   useEffect(() => {
+    if (!hasHydratedStorageRef.current) return;
+    const nowIso = new Date().toISOString();
+    localUpdatedAtRef.current = nowIso;
+    const clean = sanitizeLoadout({
+      operatorId,
+      operatorSkinId,
+      implantId,
+      visorTintId,
+      weaponId,
+      weaponSkinId,
+      backpackId,
+      vehicleId,
+      vehicleSkinId,
+      petId,
+      mapThemeId,
+    });
     try {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
           playerName,
-          operatorId,
-          operatorSkinId,
-          implantId,
-          visorTintId,
+          ...clean,
           tacticalGear,
-          weaponId,
-          weaponSkinId,
           weaponAttachments,
-          backpackId,
-          vehicleId,
-          vehicleSkinId,
-          petId,
-          mapThemeId,
           region,
           settings,
           hudLayout,
           profile,
           botTeammateEnabled,
+          updatedAt: nowIso,
         }),
       );
     } catch {
@@ -526,26 +590,19 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
     const fp = firestoreProfileRef.current;
     if (!signedInUser || !fp) return;
+    const optimisticPatch = {
+      callsign: playerName,
+      tagline: profile.tagline,
+      ...clean,
+      credits: profile.credits,
+      xp: profile.xp,
+      activeRoomCode: roomCode || '',
+      updatedAt: nowIso,
+    };
+    firestoreProfileRef.current = { ...fp, ...optimisticPatch };
     const timer = setTimeout(() => {
-      void syncLoadoutToFirestore(signedInUser.uid, fp, {
-        callsign: playerName,
-        tagline: profile.tagline,
-        operatorId,
-        operatorSkinId,
-        weaponId,
-        weaponSkinId,
-        backpackId,
-        petId,
-        vehicleId,
-        vehicleSkinId,
-        mapThemeId,
-        implantId,
-        visorTintId,
-        credits: profile.credits,
-        xp: profile.xp,
-        activeRoomCode: roomCode || '',
-      });
-    }, 650);
+      void syncLoadoutToFirestore(signedInUser.uid, firestoreProfileRef.current || fp, optimisticPatch);
+    }, 350);
     return () => clearTimeout(timer);
   }, [
     signedInUser,
@@ -645,8 +702,26 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             xp: DEFAULT_PLAYER_PROFILE.xp,
           },
         });
-        setFirestoreProfile(loaded);
-        firestoreProfileRef.current = loaded;
+        const mergedLoadout = mergeLoadoutSources(
+          {
+            operatorId: l.operatorId,
+            operatorSkinId: l.operatorSkinId,
+            weaponId: l.weaponId,
+            weaponSkinId: l.weaponSkinId,
+            backpackId: l.backpackId,
+            petId: l.petId,
+            vehicleId: l.vehicleId,
+            vehicleSkinId: l.vehicleSkinId,
+            mapThemeId: mapThemeRef.current,
+            implantId: l.implantId,
+            visorTintId: l.visorTintId,
+            updatedAt: localUpdatedAtRef.current,
+          },
+          loaded,
+        );
+        const mergedProfile: FirestorePlayerProfile = { ...loaded, ...mergedLoadout };
+        setFirestoreProfile(mergedProfile);
+        firestoreProfileRef.current = mergedProfile;
         setCloudProfile({
           callsign: loaded.callsign,
           email: user.email || '',
@@ -656,15 +731,18 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           matchesPlayed: loaded.matchesPlayed,
         });
         if (loaded.callsign) setPlayerName(loaded.callsign);
-        if (loaded.operatorId && OPERATORS[loaded.operatorId]) setOperatorId(loaded.operatorId);
-        if (loaded.operatorSkinId && OPERATOR_SKINS[loaded.operatorSkinId]) setOperatorSkinId(loaded.operatorSkinId);
-        if (loaded.weaponId && WEAPONS[loaded.weaponId]) setWeaponId(loaded.weaponId);
-        if (loaded.weaponSkinId && WEAPON_SKINS[loaded.weaponSkinId]) setWeaponSkinId(loaded.weaponSkinId);
-        if (loaded.backpackId && BACKPACKS[loaded.backpackId]) setBackpackId(loaded.backpackId);
-        if (loaded.petId && PETS[loaded.petId]) setPetId(loaded.petId);
-        if (loaded.vehicleId && VEHICLES[loaded.vehicleId]) setVehicleId(loaded.vehicleId);
-        if (loaded.vehicleSkinId && VEHICLE_SKINS[loaded.vehicleSkinId]) setVehicleSkinId(loaded.vehicleSkinId);
-        if (loaded.mapThemeId && MAP_THEMES[loaded.mapThemeId]) setMapThemeId(loaded.mapThemeId);
+        setOperatorId(mergedLoadout.operatorId);
+        setOperatorSkinId(mergedLoadout.operatorSkinId);
+        setWeaponId(mergedLoadout.weaponId);
+        setWeaponSkinId(mergedLoadout.weaponSkinId);
+        setBackpackId(mergedLoadout.backpackId);
+        setPetId(mergedLoadout.petId);
+        setVehicleId(mergedLoadout.vehicleId);
+        setVehicleSkinId(mergedLoadout.vehicleSkinId);
+        setMapThemeId(mergedLoadout.mapThemeId);
+        setImplantId(mergedLoadout.implantId);
+        setVisorTintId(mergedLoadout.visorTintId);
+        setTacticalGear((prev) => ({ ...prev, visorTintId: mergedLoadout.visorTintId }));
 
         socialUnsub = subscribeSocialRealtime(user.uid, {
           onFriends: setFriends,
@@ -934,6 +1012,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     if (!host) return;
     const sceneRenderer = new OpenWorldSceneRenderer(host);
     rendererRef.current = sceneRenderer;
+    sceneRenderer.setOnFirstFrame(() => setWebglReady(true));
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const urlMap = (urlParams?.get('map') as MapThemeId | null) ?? null;
     const urlTod = urlParams?.get('tod');
@@ -1013,7 +1092,9 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
         swCoverWarmed = true;
         const t = tabRef.current;
         const isCustomizeTab = t === 'armory' || t === 'backpacks' || t === 'garage' || t === 'pets' || t === 'vault';
-        const isLiveMode = !isCustomizeTab || lobbyViewModeRef.current === 'live';
+        const viewMode = lobbyViewModeRef.current;
+        const isLiveMode = !isCustomizeTab || viewMode === 'live';
+        const isPreviewCombo = isCustomizeTab && viewMode === 'preview_combo';
         const kind: ShowcaseKind = isLiveMode
           ? t === 'online'
             ? 'squad'
@@ -1031,16 +1112,34 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
                   : 'operator';
         const showPetInShowcase = isLiveMode ? true : t !== 'vault' && t !== 'backpacks';
         const showLobbyVehicle = isLiveMode && kind === 'operator';
-        if (!isDraggingStageRef.current && Math.abs(showcaseYawVelRef.current) > 0.002) {
-          showcaseYawRef.current += showcaseYawVelRef.current * clampedFrameDt;
-          showcaseYawVelRef.current *= Math.exp(-5.5 * clampedFrameDt);
-        }
+        const activeSpinTarget: ShowcaseObjectTarget =
+          kind === 'pet'
+            ? 'pet'
+            : kind === 'vehicle'
+              ? 'vehicle'
+              : kind === 'weapon'
+                ? 'weapon'
+                : kind === 'backpack'
+                  ? 'backpack'
+                  : kind === 'implant'
+                    ? 'implant'
+                    : 'operator';
+        const steppedYaws = stepIndependentYaws(
+          showcaseYawsRef.current,
+          showcaseYawVelsRef.current,
+          clampedFrameDt,
+          isDraggingStageRef.current ? dragTargetRef.current : null,
+          showcaseAutoRotateRef.current ? activeSpinTarget : null,
+        );
+        showcaseYawsRef.current = steppedYaws.yaws;
+        showcaseYawVelsRef.current = steppedYaws.vels;
         const l = loadoutRef.current;
         try {
           sceneRenderer.renderShowcase(
             {
               kind,
-              previewUniverse: !isLiveMode && (t === 'armory' || t === 'vault' || t === 'pets' || t === 'garage' || t === 'backpacks'),
+              previewUniverse: !isLiveMode && isCustomizeTab,
+              previewCombo: isPreviewCombo,
               operatorId: l.operatorId,
               operatorSkinId: l.operatorSkinId,
               implantId: l.implantId,
@@ -1056,10 +1155,16 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
               petId: l.petId,
               showPet: showPetInShowcase,
               emote: l.lobbyEmote,
-              orbitYaw: showcaseYawRef.current,
+              orbitYaw: showcaseYawsRef.current[activeSpinTarget],
+              operatorYaw: showcaseYawsRef.current.operator,
+              petYaw: showcaseYawsRef.current.pet,
+              vehicleYaw: showcaseYawsRef.current.vehicle,
+              weaponYaw: showcaseYawsRef.current.weapon,
+              backpackYaw: showcaseYawsRef.current.backpack,
+              implantYaw: showcaseYawsRef.current.implant,
               orbitPitch: showcasePitchRef.current,
               zoomFactor: showcaseZoomRef.current,
-              autoSpin: showcaseAutoRotateRef.current,
+              autoSpin: false,
             },
             now * 0.001,
             clampedFrameDt,
@@ -1108,7 +1213,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
               turnYaw: first ? pendingLookRef.current.yaw + keyYaw : 0,
               turnPitch: first ? pendingLookRef.current.pitch : 0,
               jump: first ? pendingOnceRef.current.jump : false,
-              sprint: keys.has('ShiftLeft') || keys.has('ShiftRight'),
+              sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || sprintToggleRef.current,
               crouch: keys.has('KeyC') || keys.has('ControlLeft') || crouchToggleRef.current,
               prone: proneToggleRef.current,
               fireHeld: mouseDownLeftRef.current,
@@ -1563,14 +1668,16 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
         const dx = e.clientX - lastDragPosRef.current.x;
         const dy = e.clientY - lastDragPosRef.current.y;
         lastDragPosRef.current = { x: e.clientX, y: e.clientY };
-        showcaseYawRef.current -= dx * 0.0085;
-        showcaseYawVelRef.current = Math.max(-5, Math.min(5, -dx * 0.16));
-        showcasePitchRef.current = Math.max(-0.32, Math.min(0.6, showcasePitchRef.current + dy * 0.0065));
+        const target = dragTargetRef.current ?? 'operator';
+        showcaseYawsRef.current[target] += dx * 0.0095;
+        showcaseYawVelsRef.current[target] = Math.max(-5.5, Math.min(5.5, dx * 0.16));
+        showcasePitchRef.current = Math.max(-0.28, Math.min(0.55, showcasePitchRef.current + dy * 0.006));
       }
     };
 
     const onMouseUp = (e: MouseEvent) => {
       isDraggingStageRef.current = false;
+      dragTargetRef.current = null;
       if (e.button === 0) mouseDownLeftRef.current = false;
       if (e.button === 2) mouseDownRightRef.current = false;
     };
@@ -1604,10 +1711,22 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     };
   }, []);
 
+  const resolveDragTarget = (clientX: number, clientY: number): ShowcaseObjectTarget => {
+    const picked = rendererRef.current?.pickShowcaseObject(clientX, clientY);
+    if (picked) return picked;
+    const t = tabRef.current;
+    if (t === 'pets') return 'pet';
+    if (t === 'garage') return 'vehicle';
+    if (t === 'armory') return armoryInspectRef.current === 'implant' ? 'implant' : 'weapon';
+    if (t === 'backpacks' && lobbyViewModeRef.current === 'preview_object') return 'backpack';
+    return 'operator';
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     audioRef.current?.unlock();
     if (flowState === 'menu') {
       isDraggingStageRef.current = true;
+      dragTargetRef.current = resolveDragTarget(e.clientX, e.clientY);
       lastDragPosRef.current = { x: e.clientX, y: e.clientY };
     } else if (flowState === 'playing' && !modalOpenRef.current) {
       if (e.pointerType === 'mouse') {
@@ -1632,9 +1751,11 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       pinchStartDistRef.current = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
       pinchStartZoomRef.current = showcaseZoomRef.current;
       isDraggingStageRef.current = false;
+      dragTargetRef.current = null;
     } else if (e.touches.length === 1) {
       pinchStartDistRef.current = null;
       isDraggingStageRef.current = true;
+      dragTargetRef.current = resolveDragTarget(e.touches[0].clientX, e.touches[0].clientY);
       lastDragPosRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
     }
   };
@@ -1655,9 +1776,10 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     const dx = t.clientX - lastDragPosRef.current.x;
     const dy = t.clientY - lastDragPosRef.current.y;
     lastDragPosRef.current = { x: t.clientX, y: t.clientY };
-    showcaseYawRef.current -= dx * 0.009;
-    showcaseYawVelRef.current = Math.max(-5, Math.min(5, -dx * 0.16));
-    showcasePitchRef.current = Math.max(-0.32, Math.min(0.6, showcasePitchRef.current + dy * 0.007));
+    const target = dragTargetRef.current ?? 'operator';
+    showcaseYawsRef.current[target] += dx * 0.011;
+    showcaseYawVelsRef.current[target] = Math.max(-5.5, Math.min(5.5, dx * 0.18));
+    showcasePitchRef.current = Math.max(-0.28, Math.min(0.55, showcasePitchRef.current + dy * 0.0065));
   };
 
   // Optional Mobile Gyro Aim (graceful no-op on desktop browsers)
@@ -1742,6 +1864,25 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       data-flow={flowState}
       onContextMenu={(e) => e.preventDefault()}
     >
+      {/* Immediate painted backdrop prevents any black screen while WebGL compiles frame 1 */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
+          webglReady ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        <Image
+          src={MAP_THEMES[mapThemeId]?.loadingImage || '/images/hero_loading_keyart.jpg'}
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          referrerPolicy="no-referrer"
+          className="object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(8,12,20,0.2)_0%,rgba(6,10,18,0.8)_100%)]" />
+      </div>
+
       {/* Full-Viewport 3D Three.js PBR WebGL World Canvas */}
       <div
         ref={canvasHostRef}
@@ -1751,9 +1892,12 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
         onTouchMove={handleCanvasTouchMove}
         onTouchEnd={() => {
           isDraggingStageRef.current = false;
+          dragTargetRef.current = null;
           pinchStartDistRef.current = null;
         }}
-        className="fixed inset-0 z-0"
+        className={`fixed inset-0 z-0 touch-none transition-opacity duration-500 ${
+          webglReady ? 'opacity-100' : 'opacity-0'
+        }`}
       />
 
       {/* Google Maps Case A Quota Exceeded Notice */}
@@ -1857,7 +2001,11 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           onBackpackChange={(id) => {
             audioRef.current?.playUiClick(695);
             setBackpackId(id);
-            showcaseYawRef.current = Math.PI * 0.88;
+            if (lobbyViewModeRef.current === 'preview_object') {
+              showcaseYawsRef.current.backpack = Math.PI;
+            } else {
+              showcaseYawsRef.current.operator = Math.PI * 0.88;
+            }
           }}
           vehicleId={vehicleId}
           onVehicleChange={(id) => {
@@ -2070,8 +2218,15 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             showcaseZoomRef.current = Math.max(0.55, Math.min(1.65, showcaseZoomRef.current + delta));
           }}
           onResetShowcaseView={() => {
-            showcaseYawRef.current = 0;
-            showcaseYawVelRef.current = 0;
+            showcaseYawsRef.current = { ...DEFAULT_INDEPENDENT_YAWS };
+            showcaseYawVelsRef.current = {
+              operator: 0,
+              pet: 0,
+              vehicle: 0,
+              weapon: 0,
+              backpack: 0,
+              implant: 0,
+            };
             showcasePitchRef.current = 0.08;
             showcaseZoomRef.current = 1.0;
           }}
@@ -2167,6 +2322,16 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             proneToggleRef.current = !proneToggleRef.current;
             if (proneToggleRef.current) crouchToggleRef.current = false;
           }}
+          sprinting={mobileSprinting}
+          onToggleSprint={() => {
+            const next = !sprintToggleRef.current;
+            sprintToggleRef.current = next;
+            setMobileSprinting(next);
+            if (next) {
+              crouchToggleRef.current = false;
+              proneToggleRef.current = false;
+            }
+          }}
           onTriggerSpecial={() => {
             pendingOnceRef.current.special = true;
           }}
@@ -2253,7 +2418,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       {isPortraitPhone && !portraitDismissed && (
         <div
           data-testid="portrait-rotate-overlay"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#04070e]/90 p-6 backdrop-blur-md"
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#04070e]/95 p-6"
         >
           <div className="w-full max-w-xs rounded-2xl border border-white/25 bg-[linear-gradient(135deg,rgba(255,255,255,0.13)_0%,rgba(12,18,30,0.92)_100%)] p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.8)]">
             <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-300/45 bg-amber-500/15 text-amber-200">

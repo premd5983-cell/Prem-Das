@@ -27,9 +27,13 @@ import {
   RefreshCw,
   Package,
   MapPin,
-  Eye,
   AlertTriangle,
+  Footprints,
+  Skull,
+  Plus,
+  ChevronDown,
 } from 'lucide-react';
+import { computeHealthBarState } from '@/lib/world/deviceAndLoadout';
 import {
   BOOSTER_LIST,
   BOOSTERS,
@@ -133,13 +137,71 @@ interface TacticalHudProps {
   onToggleCamera: () => void;
   onPickupLoot: () => void;
   onPlacePing: () => void;
+  sprinting?: boolean;
+  onToggleSprint?: () => void;
   onTouchMoveChange: (forward: number, right: number) => void;
   onTouchLookDelta: (yawDelta: number, pitchDelta: number) => void;
 }
 
 // WebGL-safe layered specular Liquid Glass style (no backdrop-filter over live WebGL canvas)
 const HUD_GLASS =
-  'rounded-2xl border border-white/22 bg-[linear-gradient(135deg,rgba(255,255,255,0.14)_0%,rgba(12,18,30,0.84)_48%,rgba(7,10,18,0.93)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_28px_rgba(0,0,0,0.55)]';
+  'rounded-2xl border border-white/24 bg-[linear-gradient(135deg,rgba(20,29,46,0.9)_0%,rgba(10,15,26,0.92)_52%,rgba(6,9,16,0.96)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_28px_rgba(0,0,0,0.58)]';
+
+// Pure-CSS Weapon Silhouette (zero custom SVGs — styled Tailwind divs tailored by category)
+function WeaponSilhouette({ weaponId, active = true }: { weaponId: WeaponId; active?: boolean }) {
+  const tone = active ? 'bg-slate-100' : 'bg-slate-400';
+  const accent = active ? 'bg-[#fde68a]' : 'bg-slate-500';
+  if (weaponId === 'deagle') {
+    return (
+      <div className="relative h-5 w-11 flex items-center justify-center">
+        <div className={`h-2 w-7 rounded-xs ${tone}`} />
+        <div className={`absolute bottom-0.5 left-2.5 h-3 w-2 -rotate-12 rounded-xs ${tone}`} />
+        <div className={`absolute top-1.5 right-2 h-0.5 w-2 ${accent}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'm24') {
+    return (
+      <div className="relative h-5 w-16 flex items-center">
+        <div className={`h-2 w-4 rounded-xs ${tone}`} />
+        <div className={`h-1.5 w-5 ${tone}`} />
+        <div className={`h-0.5 w-7 ${tone}`} />
+        <div className={`absolute top-0 left-5 h-1.5 w-4 rounded-xs ${accent}`} />
+        <div className={`absolute bottom-0.5 left-5 h-2 w-1.5 ${tone}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'm870') {
+    return (
+      <div className="relative h-5 w-15 flex items-center">
+        <div className={`h-2 w-3.5 -rotate-6 rounded-xs ${tone}`} />
+        <div className={`h-2 w-5.5 rounded-xs ${tone}`} />
+        <div className={`h-1 w-6 ${tone}`} />
+        <div className={`absolute bottom-1 left-7 h-1.5 w-3.5 rounded-xs ${accent}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'mp5sd') {
+    return (
+      <div className="relative h-5 w-13 flex items-center">
+        <div className={`h-1.5 w-2.5 rounded-xs ${tone}`} />
+        <div className={`h-2.5 w-5.5 rounded-xs ${tone}`} />
+        <div className={`h-1.5 w-4.5 rounded-r-sm ${accent}`} />
+        <div className={`absolute bottom-0 left-4.5 h-2.5 w-1.5 rotate-12 rounded-xs ${tone}`} />
+      </div>
+    );
+  }
+  // Default: Assault Rifle (M4A1)
+  return (
+    <div className="relative h-5 w-15 flex items-center">
+      <div className={`h-2 w-3.5 rounded-xs ${tone}`} />
+      <div className={`h-2.5 w-5.5 rounded-xs ${tone}`} />
+      <div className={`h-1 w-6 ${tone}`} />
+      <div className={`absolute top-0 left-4.5 h-1 w-3 rounded-xs ${accent}`} />
+      <div className={`absolute bottom-0 left-6 h-2.5 w-1.5 rotate-12 rounded-xs ${tone}`} />
+    </div>
+  );
+}
 
 export function TacticalHud({
   snapshot,
@@ -188,6 +250,8 @@ export function TacticalHud({
   onToggleCamera,
   onPickupLoot,
   onPlacePing,
+  sprinting = false,
+  onToggleSprint,
   onTouchMoveChange,
   onTouchLookDelta,
 }: TacticalHudProps) {
@@ -237,6 +301,7 @@ export function TacticalHud({
   const joyOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [joyVisualOrigin, setJoyVisualOrigin] = useState<{ x: number; y: number } | null>(null);
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
+  const [weaponListOpen, setWeaponListOpen] = useState(false);
   const lookTouchRef = useRef<{ id: number; x: number; y: number } | null>(null);
 
   // HUD Layout Drag State (active only when hudEditMode is enabled)
@@ -369,7 +434,14 @@ export function TacticalHud({
   const safeZoneDist = Math.hypot(p.x - sim.safeZone.centerX, p.z - sim.safeZone.centerZ);
   const outsideSafeZone = p.phase !== 'plane' && safeZoneDist > sim.safeZone.currentRadius;
   const safeZoneRadius = Math.round(sim.safeZone.currentRadius);
-  const hpPct = Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100));
+  const hpState = computeHealthBarState(p.hp, p.maxHp);
+  const hpPct = hpState.pct;
+  const hpBarGradient =
+    hpState.tone === 'healthy'
+      ? 'from-emerald-500 via-emerald-400 to-lime-300'
+      : hpState.tone === 'warning'
+        ? 'from-amber-500 via-amber-400 to-yellow-300'
+        : 'from-rose-600 via-rose-500 to-red-300';
   const armorPct = Math.max(0, Math.min(100, (p.armor / Math.max(1, p.maxArmor)) * 100));
   const specialReady = p.specialCooldown <= 0.05;
   const grenadeReady = p.grenadeCount > 0 && p.grenadeCooldown <= 0.05;
@@ -763,9 +835,11 @@ export function TacticalHud({
               <span className="absolute bottom-0.5 left-1 font-mono text-[7px] font-bold text-cyan-300/90">
                 {safeZoneRadius}M
               </span>
-              <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-cyan-200">
-                [M]
-              </span>
+              {!showTouchControls && (
+                <span className="absolute bottom-0.5 right-1 font-mono text-[8px] font-bold text-cyan-200">
+                  [M]
+                </span>
+              )}
             </div>
           </button>
 
@@ -825,154 +899,208 @@ export function TacticalHud({
           </div>
         </div>
 
-        {/* Center Callout / Safe Zone Warning Banner */}
-        <div className="flex flex-col items-center gap-1.5">
+        {/* Center Callout / Safe Zone Warning Banner — floated beneath top bar so mobile buttons never clip */}
+        <div className="pointer-events-none fixed top-14 sm:top-16 left-1/2 z-20 flex max-w-[82vw] -translate-x-1/2 flex-col items-center gap-1.5">
           {outsideSafeZone && (
             <div
               data-testid="safe-zone-warning"
-              className="flex items-center gap-1.5 rounded-xl border border-rose-400/80 bg-rose-950/90 px-3.5 py-1 font-mono text-[10px] font-bold tracking-wider text-rose-100 uppercase shadow-[0_0_18px_rgba(244,63,94,0.45)]"
+              className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-400/80 bg-rose-950/92 px-3 py-1 font-mono text-[10px] font-bold tracking-wider text-rose-100 uppercase shadow-[0_0_18px_rgba(244,63,94,0.45)]"
             >
               <AlertTriangle className="h-3.5 w-3.5 text-rose-300" />
-              OUTSIDE SAFE ZONE · MOVE INWARD ({safeZoneRadius}M)
+              OUTSIDE SAFE ZONE · ({safeZoneRadius}M)
             </div>
           )}
           {sim.callout && sim.callout.timer > 0 && (
-            <div className={`${HUD_GLASS} hidden md:block px-5 py-2 text-center`}>
-              <div className="font-display text-xl font-black tracking-[0.14em] text-[#fde68a] uppercase">
+            <div className={`${HUD_GLASS} hidden md:block px-4 py-1.5 text-center`}>
+              <div className="whitespace-nowrap font-display text-base lg:text-xl font-black tracking-[0.12em] text-[#fde68a] uppercase">
                 {sim.callout.text}
               </div>
-              {sim.callout.subtext && (
-                <div className="font-mono text-[10px] text-slate-200 uppercase">{sim.callout.subtext}</div>
-              )}
+              {sim.callout.subtext &&
+                !(showTouchControls && /\b(WASD|SHIFT|SPACE|\[[A-Z]\])\b/i.test(sim.callout.subtext)) && (
+                  <div className="whitespace-nowrap font-mono text-[9px] lg:text-[10px] text-slate-200 uppercase">
+                    {sim.callout.subtext}
+                  </div>
+                )}
             </div>
           )}
         </div>
 
-        {/* Right: Kills + Quick Action Buttons (Cam [V], Ping [P], Map [M], Bag [B], Scoreboard [Tab], Emotes [T], Pause [Esc]) */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <div className={`${HUD_GLASS} hidden sm:flex items-center gap-3 px-3 py-1.5 font-mono text-xs`}>
-            <div>
-              <span className="mr-1 text-[9px] text-slate-400">KILLS</span>
-              <span className="font-bold text-white">{p.kills}</span>
-            </div>
-            <div>
-              <span className="mr-1 text-[9px] text-slate-400">HS</span>
-              <span className="font-bold text-[#fde68a]">{p.headshots}</span>
-            </div>
-            {p.killstreak >= 3 && (
-              <div className="rounded bg-amber-500/25 px-1.5 py-0.5 text-[9px] font-bold text-[#fde68a]">
-                {p.killstreak}× STREAK
-              </div>
-            )}
+        {/* Right: Minimal Kills/Headshots Badge + Sleek Uniform Circular Utility Icons */}
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <div
+            data-testid="hud-kills-badge"
+            className={`${HUD_GLASS} flex h-9 items-center gap-2 rounded-full px-2.5 font-mono text-[10px] font-bold`}
+          >
+            <span className="inline-flex items-center gap-1 text-white" title="Eliminations">
+              <Skull className="h-3.5 w-3.5 text-rose-300" />
+              <span className="tabular-nums">{p.kills}</span>
+            </span>
+            <span className="h-3 w-px bg-white/20" />
+            <span className="inline-flex items-center gap-1 text-[#fde68a]" title="Headshots">
+              <Crosshair className="h-3.5 w-3.5 text-[#fde68a]" />
+              <span className="tabular-nums">{p.headshots}</span>
+            </span>
             {allyBot && (
-              <div className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-200">
-                ALLY {Math.ceil(allyBot.hp)}
-              </div>
+              <>
+                <span className="hidden sm:block h-3 w-px bg-white/20" />
+                <span className="hidden sm:inline text-[9px] text-cyan-200 tabular-nums">
+                  {Math.ceil(allyBot.hp)}
+                </span>
+              </>
             )}
           </div>
 
           <button
             type="button"
             onClick={onToggleCamera}
-            title="Switch Camera 1P / 3P [V]"
+            title={showTouchControls ? '1P / 3P' : '1P / 3P [V]'}
             aria-label="Toggle Camera Perspective"
             data-testid="hud-camera-btn"
-            className={`${HUD_GLASS} flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold hover:text-white cursor-pointer ${
-              cameraMode === 'fpp' ? 'border-cyan-300 text-cyan-200' : 'text-slate-200'
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full font-mono text-[9px] font-black hover:text-white cursor-pointer ${
+              cameraMode === 'fpp' ? 'border-cyan-300 text-cyan-200' : 'text-slate-100'
             }`}
           >
-            <Eye className="h-4 w-4" />
-            <span>{cameraMode === 'fpp' ? '1P' : '3P'}</span>
+            <span className="leading-none">{cameraMode === 'fpp' ? '1P' : '3P'}</span>
           </button>
 
           <button
             type="button"
             onClick={onPlacePing}
-            title="Place Tactical Ping [P]"
+            title={showTouchControls ? 'Ping' : 'Ping [P]'}
             aria-label="Place Tactical Ping"
             data-testid="hud-ping-btn"
-            className={`${HUD_GLASS} flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold text-cyan-200 hover:text-white cursor-pointer`}
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full text-cyan-200 hover:text-white cursor-pointer`}
           >
             <MapPin className="h-4 w-4" />
-            <span className="hidden lg:inline">PING</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenInteractiveMap}
-            title="Full Interactive Map [M]"
+            title={showTouchControls ? 'Map' : 'Map [M]'}
             aria-label="Open Map"
-            className={`${HUD_GLASS} flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold text-cyan-200 hover:text-white cursor-pointer`}
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full text-cyan-200 hover:text-white cursor-pointer`}
           >
             <MapIcon className="h-4 w-4" />
-            <span className="hidden lg:inline">MAP</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleBag}
-            title="Loadout Bag [B]"
-            aria-label="Open Loadout Bag"
-            data-testid="hud-bag-btn"
-            className={`${HUD_GLASS} flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold hover:text-white cursor-pointer ${
-              bagOpen ? 'border-[#fde68a] text-[#fde68a]' : 'text-amber-200'
-            }`}
-          >
-            <Backpack className="h-4 w-4" />
-            <span className="hidden lg:inline">BAG</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleScoreboard}
-            title="Scoreboard [Tab]"
+            title={showTouchControls ? 'Stats' : 'Scoreboard [Tab]'}
             aria-label="Open Scoreboard"
             data-testid="hud-scoreboard-btn"
-            className={`${HUD_GLASS} hidden sm:flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold hover:text-white cursor-pointer ${
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full hover:text-white cursor-pointer ${
               scoreboardOpen ? 'border-[#fde68a] text-[#fde68a]' : 'text-slate-200'
             }`}
           >
             <BarChart3 className="h-4 w-4" />
-            <span className="hidden lg:inline">STATS</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleEmoteWheel}
-            title="Emotes [T]"
+            title={showTouchControls ? 'Emote' : 'Emotes [T]'}
             aria-label="Open Emote Wheel"
-            className={`${HUD_GLASS} flex h-10 items-center gap-1 px-2.5 font-mono text-[10px] font-bold hover:text-white cursor-pointer ${
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full hover:text-white cursor-pointer ${
               emoteWheelOpen ? 'border-[#fde68a] text-[#fde68a]' : 'text-slate-200'
             }`}
           >
             <Smile className="h-4 w-4" />
-            <span className="hidden lg:inline">EMOTE</span>
           </button>
 
           <button
             type="button"
             onClick={onPause}
             aria-label="Pause Game"
-            className={`${HUD_GLASS} flex h-10 w-10 items-center justify-center text-white hover:text-[#fde68a] cursor-pointer`}
+            className={`${HUD_GLASS} flex h-9 w-9 items-center justify-center rounded-full text-white hover:text-[#fde68a] cursor-pointer`}
           >
             <Pause className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* Kill Feed */}
-      {killFeed.length > 0 && (
-        <div className="pointer-events-none fixed top-16 right-3 z-20 flex flex-col items-end gap-1">
-          {killFeed.slice(0, 3).map((kf) => (
-            <div
-              key={kf.id}
-              className="rounded-lg border border-white/15 bg-black/70 px-2.5 py-1 font-mono text-[10px] font-bold uppercase text-white"
-            >
-              <span className={kf.headshot ? 'text-rose-400' : 'text-[#fde68a]'}>{kf.text}</span>
+      {/* UPPER-RIGHT GUN SWITCHER (Pure-CSS Weapon Shape + Gun Name + Remaining Bullets!) */}
+      <div className="pointer-events-auto fixed top-14 sm:top-16 right-2.5 sm:right-4 z-20 flex flex-col items-end gap-1.5">
+        <div className="flex items-stretch gap-1">
+          <button
+            type="button"
+            data-testid="hud-weapon-switcher"
+            onClick={onCycleWeapon}
+            className={`${HUD_GLASS} flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left transition hover:border-[#fde68a]/80 cursor-pointer`}
+          >
+            <WeaponSilhouette weaponId={p.weaponId} active />
+            <div className="min-w-[66px]">
+              <div className="truncate font-mono text-[8.5px] font-bold tracking-wider text-amber-200 uppercase leading-none">
+                {weapon.name.split(' ')[0]}
+              </div>
+              <div
+                data-testid="hud-weapon-ammo"
+                className="mt-0.5 font-display text-base sm:text-lg font-black tabular-nums text-white leading-none"
+              >
+                {p.reloadTimer > 0 ? (
+                  <span className="text-[11px] text-amber-300">RLD</span>
+                ) : (
+                  <>
+                    {p.ammoInMag}
+                    <span className="font-mono text-[10px] font-normal text-slate-400">/{p.reserveAmmo}</span>
+                  </>
+                )}
+              </div>
             </div>
-          ))}
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Choose Weapon"
+            onClick={() => setWeaponListOpen((v) => !v)}
+            className={`${HUD_GLASS} flex w-7 items-center justify-center rounded-xl text-slate-200 hover:border-[#fde68a]/70 cursor-pointer`}
+          >
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${weaponListOpen ? 'rotate-180' : ''}`} />
+          </button>
         </div>
-      )}
+
+        {weaponListOpen && (
+          <div className={`${HUD_GLASS} flex flex-col gap-1 rounded-xl p-1.5 w-[176px]`}>
+            {WEAPON_LIST.map((w) => {
+              const isAct = w.id === p.weaponId;
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => {
+                    onSwitchWeapon(w.id);
+                    setWeaponListOpen(false);
+                  }}
+                  className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1.5 text-left transition cursor-pointer ${
+                    isAct
+                      ? 'border-[#fde68a]/80 bg-[#f5b027]/22 text-white'
+                      : 'border-transparent text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <WeaponSilhouette weaponId={w.id} active={isAct} />
+                  <span className="truncate font-mono text-[8.5px] font-bold uppercase">{w.name.split(' ')[0]}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Kill Feed positioned cleanly below weapon switcher */}
+        {killFeed.length > 0 && (
+          <div className="pointer-events-none flex flex-col items-end gap-1 pt-0.5">
+            {killFeed.slice(0, 3).map((kf) => (
+              <div
+                key={kf.id}
+                className="rounded-lg border border-white/15 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-white"
+              >
+                <span className={kf.headshot ? 'text-rose-400' : 'text-[#fde68a]'}>{kf.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Plane Drop CTA */}
       {p.phase === 'plane' && (
@@ -982,7 +1110,7 @@ export function TacticalHud({
             onClick={onJumpFromPlane}
             className="rounded-2xl border border-[#fde68a] bg-gradient-to-r from-[#f8d16a] to-[#d98a1e] px-7 py-3.5 font-display text-2xl font-black tracking-[0.16em] text-[#090c10] shadow-[0_0_32px_rgba(245,176,39,0.55)] uppercase cursor-pointer"
           >
-            JUMP INTO SECTOR [SPACE]
+            {showTouchControls ? 'TAP TO JUMP' : 'JUMP INTO SECTOR [SPACE]'}
           </button>
         </div>
       )}
@@ -991,7 +1119,7 @@ export function TacticalHud({
       {p.phase === 'ground' && (nearLootPrompt || nearDoorPrompt || nearVehiclePrompt) && (
         <div
           className={`pointer-events-auto fixed left-1/2 z-20 -translate-x-1/2 flex flex-wrap items-center justify-center gap-2 ${
-            showTouchControls ? 'bottom-4' : 'bottom-36'
+            showTouchControls ? 'bottom-20' : 'bottom-36'
           }`}
         >
           {nearLootPrompt && (
@@ -1048,200 +1176,158 @@ export function TacticalHud({
             <button
               type="button"
               onClick={onHonkHorn}
-              title="Sound Horn [H]"
-              className="flex items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5 font-mono text-[9px] font-bold text-white uppercase hover:bg-white/20 cursor-pointer"
+              title={showTouchControls ? 'Sound Horn' : 'Sound Horn [H]'}
+              className="flex min-h-[38px] items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5 font-mono text-[9px] font-bold text-white uppercase hover:bg-white/20 cursor-pointer"
             >
               <Volume2 className="h-3.5 w-3.5 text-amber-300" />
-              [H]
+              {showTouchControls ? 'HORN' : '[H]'}
             </button>
             <button
               type="button"
               onClick={onToggleHeadlights}
-              title="Toggle Headlights [L]"
-              className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer ${
+              title={showTouchControls ? 'Toggle Headlights' : 'Toggle Headlights [L]'}
+              className={`flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer ${
                 activeVeh.headlightsOn
                   ? 'border-cyan-300/70 bg-cyan-500/20 text-cyan-100'
                   : 'border-white/15 bg-black/40 text-slate-300'
               }`}
             >
               <Lightbulb className="h-3.5 w-3.5" />
-              [L]
+              {showTouchControls ? 'LIGHTS' : '[L]'}
             </button>
             <button
               type="button"
               onClick={onInteract}
-              className="rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase cursor-pointer"
+              className="min-h-[38px] rounded-xl border border-white/25 bg-white/15 px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase cursor-pointer"
             >
-              [E] EXIT
+              {showTouchControls ? 'EXIT' : '[E] EXIT'}
             </button>
           </div>
         </div>
       )}
 
       {/* BOTTOM HUD BAR: Desktop PC vs Android Mobile Touch Controls */}
+      {/* BOTTOM HUD BAR: Desktop PC vs Android Mobile Touch Controls */}
       {!showTouchControls ? (
         <div className="pointer-events-auto fixed right-4 bottom-4 left-4 z-20 flex items-end justify-between gap-3">
-          {/* Health, Armor, Stance & Operative Special */}
-          <div className={`${HUD_GLASS} w-72 p-3 space-y-2`}>
-            <div className="flex items-center justify-between font-mono text-[10px]">
-              <span className="flex items-center gap-1.5 font-bold text-white uppercase">
-                {op.firstName}
-                {(p.prone || p.crouching) && (
-                  <span className="rounded bg-amber-400/20 px-1.5 py-0.5 text-[8px] text-[#fde68a]">
-                    {p.prone ? 'PRONE' : 'CROUCH'}
-                  </span>
-                )}
-              </span>
-              <span className="text-slate-300">
-                HP <strong className="text-white">{Math.ceil(p.hp)}</strong> · ARM{' '}
-                <strong className="text-cyan-300">{Math.ceil(p.armor)}</strong>
-              </span>
-            </div>
-            <div className="space-y-1">
-              <div className="h-2 w-full overflow-hidden rounded-full bg-black/55">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all"
-                  style={{ width: `${hpPct}%` }}
-                />
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/55">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all"
-                  style={{ width: `${armorPct}%` }}
-                />
-              </div>
-            </div>
+          {/* Left: Compact Tactical Utility Buttons (NO duplicate HP bar!) */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="hud-bag-btn"
+              onClick={onToggleBag}
+              className={`${HUD_GLASS} flex h-10 items-center gap-1.5 px-3 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                bagOpen ? 'border-[#fde68a] text-[#fde68a]' : 'text-amber-200'
+              }`}
+            >
+              <Backpack className="h-4 w-4" />
+              <span>BAG</span>
+            </button>
+
+            <button
+              type="button"
+              data-testid="hud-booster-btn"
+              onClick={onUseBooster}
+              disabled={!boosterReady}
+              className={`${HUD_GLASS} flex h-10 items-center gap-1.5 px-3 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                boosterReady ? 'border-emerald-300/75 text-emerald-200' : 'opacity-55 text-slate-400'
+              }`}
+            >
+              <Plus className="h-4 w-4 text-emerald-400" />
+              <span>{p.boosterCount}</span>
+            </button>
+
             <button
               type="button"
               onClick={onTriggerSpecial}
               disabled={!specialReady}
-              className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
-                specialReady
-                  ? 'border-[#fde68a]/75 bg-[#f5b027]/22 text-[#fef3c7]'
-                  : 'border-white/12 bg-black/40 text-slate-400'
+              className={`${HUD_GLASS} flex h-10 items-center gap-1.5 px-3 font-mono text-[10px] font-bold uppercase cursor-pointer ${
+                specialReady ? 'border-[#fde68a]/80 text-[#fef3c7]' : 'opacity-55 text-slate-400'
               }`}
             >
-              <span className="inline-flex items-center gap-1.5">
-                <Sparkles className="h-3.5 w-3.5" />
-                [Q] {op.specialMove.name}
-              </span>
-              <span>{specialReady ? 'READY' : `${Math.ceil(p.specialCooldown)}S`}</span>
+              <Sparkles className="h-4 w-4 text-[#fde68a]" />
+              <span>{specialReady ? op.specialMove.name : `${Math.ceil(p.specialCooldown)}S`}</span>
             </button>
           </div>
 
-          {/* Center: Tactical Gear Bar ([G] Grenade, [X] Booster, [K] Melee, [V] Cam, [P] Ping) + Weapon Slots 1-5 */}
+          {/* Center: ONE SINGLE 200 HP Bar + Thin Blue Unlabeled Armor Line underneath */}
           <div className="flex flex-col items-center gap-1.5">
             {!pointerLocked && p.phase === 'ground' && (
-              <div className="rounded-lg border border-white/15 bg-black/68 px-3 py-1 font-mono text-[10px] text-slate-200">
-                Click arena to aim · [F] Loot · [V] 1P/3P · [P] Ping · [G] Grenade · [X] Booster · [B] Bag
+              <div className="rounded-lg border border-white/15 bg-black/68 px-3 py-1 font-mono text-[9px] text-slate-200">
+                Click to lock aim · WASD Move · 1-5 Weapons · Shift Run · B Bag · M Map
               </div>
             )}
-
-            {/* Tactical Gear Slots Bar */}
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                data-testid="hud-grenade-btn"
-                onClick={onThrowGrenade}
-                disabled={!grenadeReady}
-                className={`${HUD_GLASS} flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] uppercase cursor-pointer ${
-                  grenadeReady ? 'border-orange-300/70 text-orange-100' : 'opacity-55 text-slate-400'
-                }`}
-              >
-                <Flame className="h-3.5 w-3.5 text-orange-400" />
-                <span className="font-bold">[G]</span>
-                <span>{grenadeSpec.name.split(' ')[0]}</span>
-                <span className="rounded bg-white/15 px-1 font-bold text-white">×{p.grenadeCount}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-booster-btn"
-                onClick={onUseBooster}
-                disabled={!boosterReady}
-                className={`${HUD_GLASS} flex items-center gap-1.5 px-2.5 py-1.5 font-mono text-[10px] uppercase cursor-pointer ${
-                  p.boosterActiveTimer > 0
-                    ? 'border-emerald-300 bg-emerald-500/25 text-white'
-                    : boosterReady
-                      ? 'border-emerald-300/70 text-emerald-100'
-                      : 'opacity-55 text-slate-400'
-                }`}
-              >
-                <Zap className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="font-bold">[X]</span>
-                <span>
-                  {p.boosterActiveTimer > 0
-                    ? `ACTIVE ${p.boosterActiveTimer.toFixed(1)}S`
-                    : boosterSpec.name.split(' ')[0]}
+            <div
+              data-testid="hud-health-bar"
+              className={`${HUD_GLASS} w-[310px] px-3.5 py-2 space-y-1`}
+            >
+              <div className="flex items-center justify-between font-mono text-[10px] leading-none">
+                <span className="inline-flex items-center gap-1 font-bold text-white uppercase">
+                  <Shield className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>{op.firstName}</span>
+                  {(p.prone || p.crouching) && (
+                    <span className="rounded bg-amber-400/20 px-1 py-0.5 text-[7.5px] text-[#fde68a]">
+                      {p.prone ? 'PRONE' : 'SIT'}
+                    </span>
+                  )}
                 </span>
-                <span className="rounded bg-white/15 px-1 font-bold text-white">×{p.boosterCount}</span>
-              </button>
-
-              <button
-                type="button"
-                data-testid="hud-melee-btn"
-                onClick={onMeleeStrike}
-                className={`${HUD_GLASS} flex items-center gap-1 px-2.5 py-1.5 font-mono text-[10px] text-slate-100 hover:border-white/50 uppercase cursor-pointer`}
-              >
-                <Swords className="h-3.5 w-3.5 text-sky-300" />
-                <span className="font-bold">[K]</span>
-                <span>MELEE</span>
-              </button>
-            </div>
-
-            <div className={`${HUD_GLASS} flex items-center gap-1 p-1.5`}>
-              {WEAPON_LIST.map((w, idx) => {
-                const active = w.id === p.weaponId;
-                return (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => onSwitchWeapon(w.id)}
-                    className={`rounded-xl border px-2.5 py-1 font-mono text-[10px] uppercase transition cursor-pointer ${
-                      active
-                        ? 'border-[#fde68a]/80 bg-[#f5b027]/25 text-white font-bold'
-                        : 'border-transparent text-slate-300 hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="mr-1 text-[#fde68a]">{idx + 1}</span>
-                    {w.name.split(' ')[0]}
-                  </button>
-                );
-              })}
+                <span className="font-bold tabular-nums text-white">
+                  {hpState.current} <span className="text-slate-400">/ {hpState.max} HP</span>
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full border border-white/12 bg-black/70">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r ${hpBarGradient} transition-all duration-150`}
+                  style={{ width: `${hpPct}%` }}
+                />
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-black/55">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-150"
+                  style={{ width: `${armorPct}%` }}
+                />
+              </div>
             </div>
           </div>
 
-          {/* Ammo, Scope & Explicit FIRE Button */}
-          <div className={`${HUD_GLASS} flex items-center gap-3 p-3`}>
-            <div className="text-right">
-              <div className="font-mono text-[9px] text-slate-300 uppercase">{weapon.name}</div>
-              <div className="font-display text-3xl font-black text-white leading-none tabular-nums">
-                {p.reloadTimer > 0 ? (
-                  <span className="text-xl text-amber-300">RELOADING</span>
-                ) : (
-                  <>
-                    {p.ammoInMag}
-                    <span className="font-mono text-sm text-slate-400"> / {p.reserveAmmo}</span>
-                  </>
-                )}
-              </div>
-            </div>
+          {/* Right: Clean Utility & Fire Button (no ammo crammed on FIRE!) */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="hud-grenade-btn"
+              onClick={onThrowGrenade}
+              disabled={!grenadeReady}
+              className={`${HUD_GLASS} flex h-10 w-10 items-center justify-center rounded-full cursor-pointer ${
+                grenadeReady ? 'border-orange-300/75 text-orange-300' : 'opacity-50 text-slate-400'
+              }`}
+              aria-label="Throw Grenade"
+            >
+              <Flame className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              data-testid="hud-melee-btn"
+              onClick={onMeleeStrike}
+              className={`${HUD_GLASS} flex h-10 w-10 items-center justify-center rounded-full text-sky-300 cursor-pointer`}
+              aria-label="Melee Strike"
+            >
+              <Swords className="h-4 w-4" />
+            </button>
             <button
               type="button"
               onMouseDown={() => onFireHoldChange(true)}
               onMouseUp={() => onFireHoldChange(false)}
               onMouseLeave={() => onFireHoldChange(false)}
-              className="flex h-12 items-center gap-1.5 rounded-xl border border-rose-300/75 bg-gradient-to-br from-rose-500 to-red-700 px-4 font-display text-lg font-black tracking-wider text-white uppercase shadow-[0_0_20px_rgba(244,63,94,0.45)] cursor-pointer"
+              className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-rose-200/90 bg-gradient-to-br from-rose-500 to-red-700 font-display text-sm font-black tracking-wider text-white uppercase shadow-[0_0_24px_rgba(244,63,94,0.5)] cursor-pointer"
             >
-              <Flame className="h-4 w-4" />
               FIRE
             </button>
           </div>
         </div>
       ) : (
-        /* LANDSCAPE-FIRST MOBILE TOUCH CONTROLS — Dynamic Joystick + Draggable/Resizable >=44px Buttons */
-        <div data-testid="mobile-touch-controls" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 p-3">
-          {/* Dynamic Floating Joystick Anchor when thumb is touching the left movement zone */}
+        /* LANDSCAPE-FIRST ANDROID MOBILE TOUCH CONTROLS — Zero Keyboard Text! */
+        <div data-testid="mobile-touch-controls" className="pointer-events-none fixed inset-x-0 bottom-0 z-20 p-2.5 sm:p-3">
+          {/* Dynamic Floating Joystick Anchor when thumb touches left zone */}
           {joyVisualOrigin && !hudEditMode && (
             <div
               style={{
@@ -1258,79 +1344,140 @@ export function TacticalHud({
             </div>
           )}
 
-          {/* Compact Top-of-Bottom Health, Weapon Cycle & Ammo Strip */}
-          <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-            <div className={`${HUD_GLASS} flex items-center gap-2 px-3 py-1.5`}>
-              <Shield className="h-4 w-4 text-emerald-300" />
-              <span className="font-mono text-xs font-bold text-white">{Math.ceil(p.hp)}</span>
-              <span className="font-mono text-[11px] text-cyan-300">+{Math.ceil(p.armor)}</span>
-            </div>
-            <button
-              type="button"
-              onTouchStart={(e) => {
-                e.stopPropagation();
-                onCycleWeapon();
-              }}
-              onClick={onCycleWeapon}
-              className={`${HUD_GLASS} pointer-events-auto flex min-h-[44px] items-center gap-2 px-3.5 py-1.5 font-mono text-[11px]`}
-            >
-              <RefreshCw className="h-3.5 w-3.5 text-[#fde68a]" />
-              <span className="font-bold text-amber-200">{weapon.name.split(' ')[0]}</span>
-              <span className="font-bold text-white">
-                {p.reloadTimer > 0 ? 'RLD' : `${p.ammoInMag}/${p.reserveAmmo}`}
-              </span>
-            </button>
-          </div>
-
           <div className="flex items-end justify-between gap-2">
-            {/* Left Cluster: Secondary Left-Side FIRE Button + Dynamic Joystick */}
+            {/* Left Cluster: BIG RUN button + Smaller BAG + Medkit + Circular Joystick */}
             <div className="flex flex-col items-start gap-2">
-              <button
-                type="button"
-                data-testid="mobile-left-fire-btn"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  if (!hudEditMode) onFireHoldChange(true);
-                }}
-                onPointerUp={(e) => {
-                  e.stopPropagation();
-                  onFireHoldChange(false);
-                }}
-                onPointerCancel={() => onFireHoldChange(false)}
-                onPointerLeave={() => onFireHoldChange(false)}
-                aria-label="Secondary Left Fire Button"
-                className="pointer-events-auto touch-none select-none flex h-12 w-12 items-center justify-center rounded-full border-2 border-rose-200/85 bg-gradient-to-br from-rose-500/90 to-red-700/95 font-display text-[11px] font-black text-white shadow-[0_0_16px_rgba(244,63,94,0.55)]"
-              >
-                FIRE
-              </button>
-              <div
-                onPointerDown={(e) => startClusterDrag('joystick', e)}
-                onPointerMove={moveClusterDrag}
-                onPointerUp={endClusterDrag}
-                onPointerCancel={endClusterDrag}
-                onTouchStart={handleJoyStart}
-                onTouchMove={handleJoyMove}
-                onTouchEnd={handleJoyEnd}
-                onTouchCancel={handleJoyEnd}
-                style={{
-                  transform: `translate(${hudLayout.joystickX}px, ${hudLayout.joystickY}px) scale(${hudLayout.joystickScale})`,
-                  opacity: joyVisualOrigin && !hudEditMode ? 0.18 : 1,
-                }}
-                className={`${HUD_GLASS} pointer-events-auto relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full touch-none ${
-                  hudEditMode ? 'border-2 border-dashed border-[#fde68a] cursor-grab' : ''
-                }`}
-              >
-                <div className="h-12 w-12 rounded-full border border-white/50 bg-white/25 shadow-lg" />
-                {hudEditMode && (
-                  <span className="absolute -top-5 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[8px] font-bold text-[#fde68a]">
-                    MOVE
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="mobile-sprint-btn"
+                  aria-pressed={sprinting}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (!hudEditMode) onToggleSprint?.();
+                  }}
+                  aria-label={sprinting ? 'Stop Running' : 'Run Sprint'}
+                  className={`pointer-events-auto touch-none select-none flex h-14 min-w-[76px] items-center justify-center gap-1.5 rounded-full border-2 px-3.5 font-display text-sm font-black uppercase tracking-wider transition ${
+                    sprinting
+                      ? 'border-emerald-200 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-[0_0_20px_rgba(16,185,129,0.75)]'
+                      : 'border-[#fde68a]/85 bg-[#0b1220]/92 text-[#fde68a] shadow-[0_6px_16px_rgba(0,0,0,0.55)]'
+                  }`}
+                >
+                  <Footprints className="h-4.5 w-4.5 shrink-0" />
+                  <span>{sprinting ? 'RUN' : 'RUN'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="hud-bag-btn"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (!hudEditMode) onToggleBag();
+                  }}
+                  aria-label="Open Backpack"
+                  className={`${HUD_GLASS} pointer-events-auto touch-none select-none flex h-10 w-10 items-center justify-center rounded-full ${
+                    bagOpen ? 'border-[#fde68a] text-[#fde68a]' : 'border-white/25 text-amber-200'
+                  }`}
+                >
+                  <Backpack className="h-4 w-4" />
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="mobile-medkit-btn"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (!hudEditMode) onUseBooster();
+                  }}
+                  aria-label="Use Medkit"
+                  className={`${HUD_GLASS} pointer-events-auto touch-none select-none relative flex h-11 w-11 items-center justify-center rounded-full ${
+                    boosterReady ? 'border-emerald-300/90 text-emerald-300' : 'opacity-55 border-white/15 text-slate-400'
+                  }`}
+                >
+                  <Plus className="h-5 w-5 stroke-[3]" />
+                  <span className="absolute -top-1 -right-1 rounded-full bg-emerald-600 px-1 font-mono text-[8px] font-black text-white">
+                    {p.boosterCount}
                   </span>
-                )}
+                </button>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div
+                  onPointerDown={(e) => startClusterDrag('joystick', e)}
+                  onPointerMove={moveClusterDrag}
+                  onPointerUp={endClusterDrag}
+                  onPointerCancel={endClusterDrag}
+                  onTouchStart={handleJoyStart}
+                  onTouchMove={handleJoyMove}
+                  onTouchEnd={handleJoyEnd}
+                  onTouchCancel={handleJoyEnd}
+                  style={{
+                    transform: `translate(${hudLayout.joystickX}px, ${hudLayout.joystickY}px) scale(${hudLayout.joystickScale})`,
+                    opacity: joyVisualOrigin && !hudEditMode ? 0.18 : 1,
+                  }}
+                  className={`${HUD_GLASS} pointer-events-auto relative flex h-28 w-28 shrink-0 items-center justify-center rounded-full touch-none ${
+                    hudEditMode ? 'border-2 border-dashed border-[#fde68a] cursor-grab' : ''
+                  }`}
+                >
+                  <div className="h-12 w-12 rounded-full border border-white/50 bg-white/25 shadow-lg" />
+                  {hudEditMode && (
+                    <span className="absolute -top-5 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[8px] font-bold text-[#fde68a]">
+                      MOVE
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="mobile-left-fire-btn"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    if (!hudEditMode) onFireHoldChange(true);
+                  }}
+                  onPointerUp={(e) => {
+                    e.stopPropagation();
+                    onFireHoldChange(false);
+                  }}
+                  onPointerCancel={() => onFireHoldChange(false)}
+                  onPointerLeave={() => onFireHoldChange(false)}
+                  aria-label="Secondary Left Fire Button"
+                  className="pointer-events-auto touch-none select-none mb-2 flex h-12 w-12 items-center justify-center rounded-full border-2 border-rose-200/85 bg-gradient-to-br from-rose-500/92 to-red-700/95 font-display text-[11px] font-black text-white shadow-[0_0_16px_rgba(244,63,94,0.55)]"
+                >
+                  <Flame className="h-5 w-5" />
+                </button>
               </div>
             </div>
 
-            {/* Right Thumb Non-Overlapping >=44px Landscape Combat Cluster (draggable & resizable) */}
+            {/* Bottom-Center: SINGLE 200 HP Bar + Thin Unlabeled Blue Armor Line */}
+            <div
+              data-testid="hud-health-bar"
+              className={`${HUD_GLASS} mb-1 hidden min-[480px]:flex w-full max-w-[232px] flex-col gap-1 px-3 py-2 pointer-events-none`}
+            >
+              <div className="flex items-center justify-between font-mono text-[10px] leading-none">
+                <Shield className="h-3.5 w-3.5 text-emerald-300" />
+                <span className="font-bold tabular-nums text-white">
+                  {hpState.current} <span className="text-slate-400">/ {hpState.max} HP</span>
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full border border-white/15 bg-black/70">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r ${hpBarGradient} transition-all duration-150`}
+                  style={{ width: `${hpPct}%` }}
+                />
+              </div>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-black/55">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-cyan-300 transition-all duration-150"
+                  style={{ width: `${armorPct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Right Thumb Clean Circular Combat Cluster (no keyboard text, no ammo on FIRE!) */}
             <div
               onPointerDown={(e) => startClusterDrag('combat', e)}
               onPointerMove={moveClusterDrag}
@@ -1344,7 +1491,7 @@ export function TacticalHud({
                 hudEditMode ? 'rounded-2xl border-2 border-dashed border-[#fde68a] p-1.5 cursor-grab' : ''
               }`}
             >
-              {/* Row 1: Interact (Door/Car), Grenade, Booster, Special, Reload (all >= 44px!) */}
+              {/* Row 1: Interact, Grenade, Special, Reload */}
               <div className="flex items-center gap-1.5">
                 {(nearDoorPrompt || nearVehiclePrompt || p.phase === 'driving') && (
                   <button
@@ -1355,12 +1502,12 @@ export function TacticalHud({
                     }}
                     onClick={() => !hudEditMode && onInteract()}
                     aria-label="Interact Vehicle or Door"
-                    className={`${HUD_GLASS} flex h-11 min-w-[44px] items-center justify-center gap-1 border-[#fde68a]/80 px-2.5 text-[#fde68a]`}
+                    className={`${HUD_GLASS} flex h-11 w-11 items-center justify-center rounded-full border-[#fde68a]/80 text-[#fde68a]`}
                   >
                     {nearVehiclePrompt || p.phase === 'driving' ? (
-                      <Car className="h-4 w-4" />
+                      <Car className="h-4.5 w-4.5" />
                     ) : (
-                      <DoorOpen className="h-4 w-4" />
+                      <DoorOpen className="h-4.5 w-4.5" />
                     )}
                   </button>
                 )}
@@ -1372,30 +1519,13 @@ export function TacticalHud({
                   }}
                   onClick={() => !hudEditMode && onThrowGrenade()}
                   aria-label="Throw Grenade"
-                  className={`${HUD_GLASS} relative flex h-11 w-11 items-center justify-center ${
+                  className={`${HUD_GLASS} relative flex h-11 w-11 items-center justify-center rounded-full ${
                     grenadeReady ? 'border-orange-300/80 text-orange-300' : 'text-slate-400'
                   }`}
                 >
-                  <Flame className="h-4 w-4" />
-                  <span className="absolute -top-1 -right-1 rounded-full bg-black/85 px-1 font-mono text-[9px] font-bold text-white">
+                  <Flame className="h-4.5 w-4.5" />
+                  <span className="absolute -top-1 -right-1 rounded-full bg-black/85 px-1 font-mono text-[8.5px] font-bold text-white">
                     {p.grenadeCount}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onTouchStart={(e) => {
-                    e.stopPropagation();
-                    if (!hudEditMode) onUseBooster();
-                  }}
-                  onClick={() => !hudEditMode && onUseBooster()}
-                  aria-label="Use Adrenaline Booster"
-                  className={`${HUD_GLASS} relative flex h-11 w-11 items-center justify-center ${
-                    boosterReady ? 'border-emerald-300/80 text-emerald-300' : 'text-slate-400'
-                  }`}
-                >
-                  <Zap className="h-4 w-4" />
-                  <span className="absolute -top-1 -right-1 rounded-full bg-black/85 px-1 font-mono text-[9px] font-bold text-white">
-                    {p.boosterCount}
                   </span>
                 </button>
                 <button
@@ -1406,11 +1536,11 @@ export function TacticalHud({
                   }}
                   onClick={() => !hudEditMode && onTriggerSpecial()}
                   aria-label="Special Ability"
-                  className={`${HUD_GLASS} flex h-11 w-11 items-center justify-center ${
+                  className={`${HUD_GLASS} flex h-11 w-11 items-center justify-center rounded-full ${
                     specialReady ? 'border-[#fde68a] text-[#fde68a]' : 'text-slate-400'
                   }`}
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <Sparkles className="h-4.5 w-4.5" />
                 </button>
                 <button
                   type="button"
@@ -1420,13 +1550,13 @@ export function TacticalHud({
                   }}
                   onClick={() => !hudEditMode && onReload()}
                   aria-label="Reload"
-                  className={`${HUD_GLASS} flex h-11 w-11 items-center justify-center text-white`}
+                  className={`${HUD_GLASS} flex h-11 w-11 items-center justify-center rounded-full text-white`}
                 >
-                  <RotateCw className="h-4 w-4" />
+                  <RotateCw className="h-4.5 w-4.5" />
                 </button>
               </div>
 
-              {/* Row 2: Scope/Zoom, Crouch/Prone, Jump, FIRE (all >= 44px, FIRE = 68px!) */}
+              {/* Row 2: Scope, Sit/Crouch, Jump, Clean FIRE */}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1436,7 +1566,7 @@ export function TacticalHud({
                   }}
                   onClick={() => !hudEditMode && onToggleAds()}
                   aria-label="Toggle Scope"
-                  className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center ${
+                  className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center rounded-full ${
                     p.ads ? 'border-cyan-300 text-cyan-200' : 'text-white'
                   }`}
                 >
@@ -1451,7 +1581,7 @@ export function TacticalHud({
                     }}
                     onClick={() => !hudEditMode && onCycleZoom()}
                     aria-label="Cycle Scope Zoom"
-                    className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center text-cyan-200`}
+                    className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center rounded-full text-cyan-200`}
                   >
                     <ZoomIn className="h-5 w-5" />
                   </button>
@@ -1469,7 +1599,7 @@ export function TacticalHud({
                     }}
                     onClick={() => !hudEditMode && (p.crouching ? onToggleProne() : onToggleCrouch())}
                     aria-label="Crouch or Prone"
-                    className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center ${
+                    className={`${HUD_GLASS} flex h-12 w-12 items-center justify-center rounded-full ${
                       p.prone || p.crouching ? 'border-[#fde68a] text-[#fde68a]' : 'text-white'
                     }`}
                   >
@@ -1484,7 +1614,7 @@ export function TacticalHud({
                     if (!hudEditMode) onJump();
                   }}
                   aria-label="Jump"
-                  className={`${HUD_GLASS} touch-none select-none flex h-12 w-12 items-center justify-center text-white`}
+                  className={`${HUD_GLASS} touch-none select-none flex h-12 w-12 items-center justify-center rounded-full text-white`}
                 >
                   <ArrowUp className="h-5 w-5" />
                 </button>
@@ -1503,7 +1633,7 @@ export function TacticalHud({
                   onPointerCancel={() => onFireHoldChange(false)}
                   onPointerLeave={() => onFireHoldChange(false)}
                   aria-label="Fire Weapon"
-                  className="touch-none select-none flex h-[68px] w-[68px] items-center justify-center rounded-full border-2 border-rose-200/90 bg-gradient-to-br from-rose-500 to-red-700 font-display text-lg font-black text-white shadow-[0_0_24px_rgba(244,63,94,0.65)]"
+                  className="touch-none select-none flex h-[68px] w-[68px] items-center justify-center rounded-full border-2 border-rose-200/90 bg-gradient-to-br from-rose-500 to-red-700 font-display text-base font-black text-white shadow-[0_0_24px_rgba(244,63,94,0.65)]"
                 >
                   FIRE
                 </button>
@@ -1648,7 +1778,9 @@ export function TacticalHud({
             {/* Tactical Gear Live Swap */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="rounded-xl border border-orange-300/25 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-orange-300 uppercase">GRENADE [G]</div>
+                <div className="font-mono text-[9px] text-orange-300 uppercase">
+                  {showTouchControls ? 'GRENADE' : 'GRENADE [G]'}
+                </div>
                 {GRENADE_LIST.map((g) => (
                   <button
                     key={g.id}
@@ -1665,7 +1797,9 @@ export function TacticalHud({
                 ))}
               </div>
               <div className="rounded-xl border border-emerald-300/25 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-emerald-300 uppercase">BOOSTER [X]</div>
+                <div className="font-mono text-[9px] text-emerald-300 uppercase">
+                  {showTouchControls ? 'BOOSTER' : 'BOOSTER [X]'}
+                </div>
                 {BOOSTER_LIST.map((b) => (
                   <button
                     key={b.id}
@@ -1789,7 +1923,7 @@ export function TacticalHud({
           <div className={`${HUD_GLASS} w-full max-w-md p-5 space-y-3`}>
             <div className="flex items-center justify-between border-b border-white/15 pb-2">
               <span className="font-display text-2xl font-black tracking-wider text-white uppercase">
-                Emote Wheel [T]
+                {showTouchControls ? 'Emote Wheel' : 'Emote Wheel [T]'}
               </span>
               <button
                 type="button"

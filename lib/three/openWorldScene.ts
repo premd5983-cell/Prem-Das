@@ -43,6 +43,7 @@ import {
   resolveThirdPersonCameraPos,
   walkableFloorHeightAt,
 } from '@/lib/world/physics';
+import { computeSwapPopScale, type ShowcaseObjectTarget } from '@/lib/world/deviceAndLoadout';
 import {
   HumanCharacterRig,
   buildHumanCharacter,
@@ -746,6 +747,8 @@ export type ShowcaseKind = 'operator' | 'weapon' | 'implant' | 'vehicle' | 'squa
 export interface ShowcaseConfig {
   kind: ShowcaseKind;
   previewUniverse?: boolean;
+  /** 'combo' renders Character + selected Object together on the Preview stage */
+  previewCombo?: boolean;
   operatorId: OperatorId;
   operatorSkinId: OperatorSkinId;
   implantId?: ImplantId;
@@ -762,6 +765,12 @@ export interface ShowcaseConfig {
   showPet?: boolean;
   emote: EmoteId;
   orbitYaw: number;
+  operatorYaw?: number;
+  petYaw?: number;
+  vehicleYaw?: number;
+  weaponYaw?: number;
+  backpackYaw?: number;
+  implantYaw?: number;
   orbitPitch?: number;
   zoomFactor?: number;
   autoSpin: boolean;
@@ -928,6 +937,9 @@ export class OpenWorldSceneRenderer {
   private terraceGroup = new THREE.Group();
   private showcaseGroup = new THREE.Group();
   private showcaseSubject = new THREE.Group();
+  private firstFrameFired = false;
+  private renderedFrameCount = 0;
+  private onFirstFrameCallback: (() => void) | null = null;
 
   private skyMesh: THREE.Mesh | null = null;
   private skyShaderMat: THREE.ShaderMaterial | null = null;
@@ -1015,9 +1027,35 @@ export class OpenWorldSceneRenderer {
   private worldPetInit = false;
   private showcaseKey = '';
   private smoothOrbitYaw = 0;
+  private smoothOpYaw = 0;
+  private smoothPetYaw = 0.28;
+  private smoothVehYaw = Math.PI * 0.24;
+  private smoothWeaponYaw = Math.PI * 0.42;
+  private smoothBackpackYaw = Math.PI;
+  private smoothImplantYaw = 0;
   private smoothOrbitPitch = 0.08;
   private smoothZoom = 1.0;
   private autoSpinAccum = 0;
+  private lastShowcaseAssetIds = {
+    operator: '',
+    pet: '',
+    vehicle: '',
+    weapon: '',
+    backpack: '',
+    implant: '',
+  };
+  private swapAnimProgress: Record<ShowcaseObjectTarget, number> = {
+    operator: 1,
+    pet: 1,
+    vehicle: 1,
+    weapon: 1,
+    backpack: 1,
+    implant: 1,
+  };
+  private swapBaseVehScale = 1;
+  private swapPulseRings: Array<{ mesh: THREE.Mesh; age: number; maxAge: number; maxScale: number }> = [];
+  private raycaster = new THREE.Raycaster();
+  private pickNdc = new THREE.Vector2();
 
   // Interactive 3D Rain & Water Puddle Ripples
   private rainMesh: THREE.InstancedMesh;
@@ -1061,11 +1099,17 @@ export class OpenWorldSceneRenderer {
       alpha: false,
       preserveDrawingBuffer: this.isSoftwareGl,
     });
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 0.55 : Math.min(window.devicePixelRatio || 1, 2));
+    const isTouchPhone =
+      typeof window !== 'undefined' &&
+      (/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '') ||
+        (window.matchMedia?.('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 620));
+    const maxDpr = this.isSoftwareGl ? 0.55 : isTouchPhone ? 1.4 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
     this.renderer.setSize(container.clientWidth || 1280, container.clientHeight || 720);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.setClearColor('#131b2b', 1);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     if (!this.isSoftwareGl) {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1461,22 +1505,26 @@ export class OpenWorldSceneRenderer {
   private setShowcaseStudioMode(enabled: boolean, _timeSec: number) {
     const profile = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
     const isNight = this.timeOfDay === 'night';
-    this.terraceFillLight.intensity = enabled ? (isNight ? 30 : 22) : 0;
-    if (this.terraceCoolFillLight) this.terraceCoolFillLight.intensity = enabled ? (isNight ? 20 : 15) : 0;
+    this.terraceFillLight.intensity = enabled ? (isNight ? 36 : 28) : 0;
+    this.terraceFillLight.color.set('#fff6e8');
+    if (this.terraceCoolFillLight) {
+      this.terraceCoolFillLight.intensity = enabled ? (isNight ? 24 : 18) : 0;
+      this.terraceCoolFillLight.color.set('#dbeeff');
+    }
     if (this.terraceRimLight) {
-      this.terraceRimLight.intensity = enabled ? (isNight ? 16 : 12) : 0;
+      this.terraceRimLight.intensity = enabled ? (isNight ? 26 : 22) : 0;
       this.terraceRimLight.color.set('#f8fafc');
     }
-    if (this.terraceSpotLight) this.terraceSpotLight.intensity = enabled ? (isNight ? 18 : 12) : 0;
+    if (this.terraceSpotLight) this.terraceSpotLight.intensity = enabled ? (isNight ? 22 : 16) : 0;
     if (this.vehicleHeadlightSpot && enabled) this.vehicleHeadlightSpot.intensity = 0;
     if (enabled) {
       this.interiorBlend = 0;
       if (this.interiorLampLight) this.interiorLampLight.intensity = 0;
-      this.sunLight.intensity = profile.sunIntensity;
-      this.fillLight.intensity = profile.fillIntensity;
-      this.hemiLight.intensity = profile.hemiIntensity;
-      this.ambientLight.intensity = profile.ambientIntensity;
-      this.renderer.toneMappingExposure = profile.exposure;
+      this.sunLight.intensity = profile.sunIntensity * 1.08;
+      this.fillLight.intensity = profile.fillIntensity * 1.12;
+      this.hemiLight.intensity = profile.hemiIntensity * 1.08;
+      this.ambientLight.intensity = Math.max(0.42, profile.ambientIntensity);
+      this.renderer.toneMappingExposure = Math.max(1.08, profile.exposure);
     }
   }
 
@@ -1973,16 +2021,16 @@ export class OpenWorldSceneRenderer {
       new THREE.MeshBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.55 }),
     );
     ringA.rotation.x = Math.PI / 2;
-    ringA.position.y = 0.44;
+    ringA.position.y = 0.415;
     this.holoPedestalGroup.add(ringA);
     this.holoPedestalRings.push(ringA);
 
     const ringB = new THREE.Mesh(
-      new THREE.TorusGeometry(0.80, 0.009, 10, 40),
-      new THREE.MeshBasicMaterial({ color: '#e2b14a', transparent: true, opacity: 0.48 }),
+      new THREE.TorusGeometry(1.06, 0.01, 10, 48),
+      new THREE.MeshBasicMaterial({ color: '#e2b14a', transparent: true, opacity: 0.56 }),
     );
     ringB.rotation.x = Math.PI / 2;
-    ringB.position.y = 0.82;
+    ringB.position.y = 0.425;
     this.holoPedestalGroup.add(ringB);
     this.holoPedestalRings.push(ringB);
 
@@ -2157,6 +2205,13 @@ export class OpenWorldSceneRenderer {
     setTimeout(poll, 8);
   }
 
+  public setOnFirstFrame(cb: (() => void) | null) {
+    this.onFirstFrameCallback = cb;
+    if (this.firstFrameFired && cb) {
+      cb();
+    }
+  }
+
   private renderCurrentFrame(timeSec: number) {
     if (!this.isSoftwareGl && this.postProcessingEnabled && this.composer) {
       if (this.filmPass) {
@@ -2166,6 +2221,58 @@ export class OpenWorldSceneRenderer {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
+    this.renderedFrameCount += 1;
+    if (!this.firstFrameFired && this.renderedFrameCount >= 2) {
+      this.firstFrameFired = true;
+      this.onFirstFrameCallback?.();
+    }
+  }
+
+  private spawnSwapPulseRing(x: number, y: number, z: number, colorHex: string, maxScale: number) {
+    const geo = new THREE.RingGeometry(0.32, 0.42, 32);
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y + 0.04, z);
+    this.showcaseSubject.add(mesh);
+    this.swapPulseRings.push({ mesh, age: 0, maxAge: 0.52, maxScale });
+  }
+
+  /**
+   * Raycasts against showcase objects (Character, Pet, Vehicle, Weapon, Backpack, Implant)
+   * so dragging rotates ONLY the object the player grabbed on its own local Y axis.
+   */
+  public pickShowcaseObject(clientX: number, clientY: number): ShowcaseObjectTarget | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    this.pickNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pickNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pickNdc, this.camera);
+
+    const candidates: Array<{ target: ShowcaseObjectTarget; obj: THREE.Object3D }> = [];
+    if (this.showcasePet) candidates.push({ target: 'pet', obj: this.showcasePet.root });
+    if (this.showcaseOperator) candidates.push({ target: 'operator', obj: this.showcaseOperator.root });
+    if (this.showcaseVehicle) candidates.push({ target: 'vehicle', obj: this.showcaseVehicle.root });
+    if (this.showcaseWeapon) candidates.push({ target: 'weapon', obj: this.showcaseWeapon.root });
+    if (this.showcaseBackpack) candidates.push({ target: 'backpack', obj: this.showcaseBackpack.root });
+    if (this.showcaseImplantGroup) candidates.push({ target: 'implant', obj: this.showcaseImplantGroup });
+
+    let bestDist = Infinity;
+    let bestTarget: ShowcaseObjectTarget | null = null;
+    for (const c of candidates) {
+      const hits = this.raycaster.intersectObject(c.obj, true);
+      if (hits.length > 0 && hits[0].distance < bestDist) {
+        bestDist = hits[0].distance;
+        bestTarget = c.target;
+      }
+    }
+    return bestTarget;
   }
 
   private applyLightingAndSky() {
@@ -3731,9 +3838,33 @@ export class OpenWorldSceneRenderer {
     const backpackKey = config.backpackId ?? 'tactical_pack';
     const showPetFlag = config.showPet !== false ? '1' : '0';
     const showLobbyVehFlag = config.showLobbyVehicle ? '1' : '0';
-    const key = `${config.kind}|${showPetFlag}|${showLobbyVehFlag}|${backpackKey}|${config.operatorId}|${config.operatorSkinId}|${config.implantId ?? 'neural_reflex'}|${config.visorTintId ?? 'ice_cyan'}|${config.teammateOperatorId}|${config.weaponId}|${config.weaponSkinId}|${attKey}|${config.vehicleId}|${config.vehicleSkinId}|${petKey}`;
+    const comboFlag = config.previewCombo ? '1' : '0';
+    const key = `${config.kind}|${comboFlag}|${showPetFlag}|${showLobbyVehFlag}|${backpackKey}|${config.operatorId}|${config.operatorSkinId}|${config.implantId ?? 'neural_reflex'}|${config.visorTintId ?? 'ice_cyan'}|${config.teammateOperatorId}|${config.weaponId}|${config.weaponSkinId}|${attKey}|${config.vehicleId}|${config.vehicleSkinId}|${petKey}`;
     if (key === this.showcaseKey) return;
     this.showcaseKey = key;
+
+    // Detect exactly which item changed to trigger a crisp materialize pop + ring burst ONLY for it
+    const sigOp = `${config.operatorId}|${config.operatorSkinId}`;
+    const sigPet = `${petKey}`;
+    const sigVeh = `${config.vehicleId}|${config.vehicleSkinId}`;
+    const sigWep = `${config.weaponId}|${config.weaponSkinId}|${attKey}`;
+    const sigPack = `${backpackKey}`;
+    const sigImp = `${config.implantId ?? 'neural_reflex'}`;
+    const hadPrior = this.lastShowcaseAssetIds.operator.length > 0;
+    const changedOp = hadPrior && sigOp !== this.lastShowcaseAssetIds.operator;
+    const changedPet = hadPrior && sigPet !== this.lastShowcaseAssetIds.pet && petKey !== 'none';
+    const changedVeh = hadPrior && sigVeh !== this.lastShowcaseAssetIds.vehicle;
+    const changedWep = hadPrior && sigWep !== this.lastShowcaseAssetIds.weapon;
+    const changedPack = hadPrior && sigPack !== this.lastShowcaseAssetIds.backpack;
+    const changedImp = hadPrior && sigImp !== this.lastShowcaseAssetIds.implant;
+    this.lastShowcaseAssetIds = {
+      operator: sigOp,
+      pet: sigPet,
+      vehicle: sigVeh,
+      weapon: sigWep,
+      backpack: sigPack,
+      implant: sigImp,
+    };
 
     // Dispose prior showcase actors cleanly
     for (const shadowMesh of this.showcaseContactShadows) {
@@ -3792,7 +3923,7 @@ export class OpenWorldSceneRenderer {
         map: this.contactShadowTex,
         transparent: true,
         depthWrite: false,
-        opacity: 0.72,
+        opacity: 0.78,
       });
       const disc = new THREE.Mesh(new THREE.PlaneGeometry(radius * 2, radius * 2), mat);
       disc.rotation.x = -Math.PI / 2;
@@ -3801,7 +3932,7 @@ export class OpenWorldSceneRenderer {
       this.showcaseContactShadows.push(disc);
     };
 
-    if (config.kind === 'operator' || config.kind === 'squad') {
+    const addOperatorActor = (opX: number, opZ: number, rotY = 0) => {
       this.showcaseOperator = buildHumanCharacter({
         operatorId: config.operatorId,
         skinId: config.operatorSkinId,
@@ -3812,10 +3943,47 @@ export class OpenWorldSceneRenderer {
         weaponAttachments: config.weaponAttachments,
         backpackId: backpackKey,
       });
-      const opX = config.kind === 'squad' ? -0.78 : 0;
-      this.showcaseOperator.root.position.set(opX, 0, 0);
+      this.showcaseOperator.root.position.set(opX, 0, opZ);
+      this.showcaseOperator.root.rotation.y = rotY;
       this.showcaseSubject.add(this.showcaseOperator.root);
-      addContactShadow(opX, 0, 0.78);
+      addContactShadow(opX, opZ, 0.8);
+    };
+
+    if (config.previewCombo && config.kind !== 'operator' && config.kind !== 'squad') {
+      // Preview Only -> Character + Selected Object mode
+      if (config.kind === 'vehicle') {
+        addOperatorActor(-1.55, 0.85, 0.35);
+        this.showcaseVehicle = buildVehicle3D(config.vehicleId, config.vehicleSkinId);
+        const isBike = config.vehicleId === 'phantom_bike';
+        this.showcaseVehicle.root.scale.setScalar(isBike ? 0.96 : 0.84);
+        this.showcaseVehicle.root.position.set(isBike ? 0.85 : 1.05, 0, isBike ? -0.35 : -0.7);
+        this.showcaseVehicle.root.rotation.y = isBike ? -Math.PI * 0.68 : Math.PI * 0.24;
+        this.showcaseSubject.add(this.showcaseVehicle.root);
+        addContactShadow(isBike ? 0.85 : 1.05, isBike ? -0.35 : -0.7, isBike ? 1.25 : 2.1);
+      } else if (config.kind === 'pet') {
+        addOperatorActor(0.28, -0.05, -0.08);
+        const inspectPet = petKey !== 'none' ? petKey : 'dragon';
+        this.showcasePet = buildCompanionPet3D(inspectPet);
+        this.showcasePet.root.position.set(-0.62, 0, 0.42);
+        this.showcasePet.root.rotation.y = 0.26;
+        this.showcaseSubject.add(this.showcasePet.root);
+        addContactShadow(-0.62, 0.42, 0.48);
+      } else if (config.kind === 'backpack') {
+        // Show character turned to showcase backpack nicely + operator wearing it
+        addOperatorActor(0, 0, Math.PI * 0.82);
+      } else if (config.kind === 'implant') {
+        addOperatorActor(-0.42, 0, 0.14);
+        this.showcaseImplantGroup = this.buildImplant3DModel(config.implantId || 'neural_reflex');
+        this.showcaseImplantGroup.position.set(0.86, 1.28, 0.2);
+        this.showcaseImplantGroup.scale.setScalar(0.82);
+        this.showcaseSubject.add(this.showcaseImplantGroup);
+      } else {
+        // Weapon combo: character holding weapon at ready pose
+        addOperatorActor(0, 0, 0.12);
+      }
+    } else if (config.kind === 'operator' || config.kind === 'squad') {
+      const opX = config.kind === 'squad' ? -0.78 : 0;
+      addOperatorActor(opX, 0, 0);
 
       // Small faithful companion pet standing right beside the operator's feet on the Live Lobby stage
       if (config.showPet !== false && petKey !== 'none') {
@@ -3824,7 +3992,7 @@ export class OpenWorldSceneRenderer {
         this.showcasePet.root.position.set(petX, 0, 0.36);
         this.showcasePet.root.rotation.y = 0.28;
         this.showcaseSubject.add(this.showcasePet.root);
-        addContactShadow(petX, 0.36, 0.42);
+        addContactShadow(petX, 0.36, 0.44);
       }
 
       // Parked equipped vehicle staged behind-right of the operator in Live Lobby
@@ -3857,9 +4025,9 @@ export class OpenWorldSceneRenderer {
       const inspectPet = petKey !== 'none' ? petKey : 'dragon';
       this.showcasePet = buildCompanionPet3D(inspectPet);
       this.showcasePet.root.position.set(0, 0, 0);
-      this.showcasePet.root.rotation.y = 0.42;
+      this.showcasePet.root.rotation.y = 0.35;
       this.showcaseSubject.add(this.showcasePet.root);
-      addContactShadow(0, 0, 0.52);
+      addContactShadow(0, 0, 0.56);
     } else if (config.kind === 'weapon') {
       this.showcaseWeapon = buildWeapon3D(config.weaponId, config.weaponSkinId, config.weaponAttachments);
       this.showcaseWeapon.root.scale.setScalar(2.65);
@@ -3880,6 +4048,41 @@ export class OpenWorldSceneRenderer {
       this.showcaseVehicle.root.rotation.y = config.vehicleId === 'phantom_bike' ? -Math.PI * 0.72 : Math.PI * 0.28;
       this.showcaseSubject.add(this.showcaseVehicle.root);
       addContactShadow(0, 0, 2.35);
+    }
+
+    if (this.showcaseVehicle) {
+      this.swapBaseVehScale = this.showcaseVehicle.root.scale.x || 1;
+    } else {
+      this.swapBaseVehScale = 1;
+    }
+
+    if (changedOp && this.showcaseOperator) {
+      this.swapAnimProgress.operator = 0;
+      const p = this.showcaseOperator.root.position;
+      this.spawnSwapPulseRing(p.x, p.y, p.z, '#fde68a', 2.4);
+    }
+    if (changedPet && this.showcasePet) {
+      this.swapAnimProgress.pet = 0;
+      const p = this.showcasePet.root.position;
+      this.spawnSwapPulseRing(p.x, p.y, p.z, '#38bdf8', 1.6);
+    }
+    if (changedVeh && this.showcaseVehicle) {
+      this.swapAnimProgress.vehicle = 0;
+      const p = this.showcaseVehicle.root.position;
+      this.spawnSwapPulseRing(p.x, p.y, p.z, '#fde68a', 4.6);
+    }
+    if (changedWep && this.showcaseWeapon) {
+      this.swapAnimProgress.weapon = 0;
+      this.spawnSwapPulseRing(0, 0.02, 0, '#38bdf8', 2.0);
+    }
+    if (changedPack && this.showcaseBackpack) {
+      this.swapAnimProgress.backpack = 0;
+      this.spawnSwapPulseRing(0, 0.02, 0, '#38bdf8', 1.9);
+    }
+    if (changedImp && this.showcaseImplantGroup) {
+      this.swapAnimProgress.implant = 0;
+      const p = this.showcaseImplantGroup.position;
+      this.spawnSwapPulseRing(p.x, 0.02, p.z, '#22d3ee', 1.8);
     }
   }
 
@@ -3959,7 +4162,11 @@ export class OpenWorldSceneRenderer {
     const showHoloPedestal =
       isUniversePreview || config.kind === 'weapon' || config.kind === 'implant' || config.kind === 'backpack';
     this.holoPedestalGroup.visible = showHoloPedestal;
+    const subjectLift = showHoloPedestal ? 0.405 : 0;
+    this.showcaseSubject.position.y = subjectLift;
     if (showHoloPedestal) {
+      const pedestalScaleXZ = config.kind === 'vehicle' ? 2.15 : config.previewCombo ? 1.28 : 1.05;
+      this.holoPedestalGroup.scale.set(pedestalScaleXZ, 1, pedestalScaleXZ);
       this.holoPedestalRings.forEach((r, i) => {
         r.rotation.z = timeSec * (i % 2 === 0 ? 0.65 : -0.92);
       });
@@ -3985,9 +4192,40 @@ export class OpenWorldSceneRenderer {
     const targetYaw = config.orbitYaw + this.autoSpinAccum;
     const targetPitch = Math.max(-0.34, Math.min(0.62, config.orbitPitch ?? 0.08));
     const targetZoom = Math.max(0.55, Math.min(1.65, config.zoomFactor ?? 1.0));
-    this.smoothOrbitYaw += (targetYaw - this.smoothOrbitYaw) * Math.min(1, dt * 10);
-    this.smoothOrbitPitch += (targetPitch - this.smoothOrbitPitch) * Math.min(1, dt * 10);
-    this.smoothZoom += (targetZoom - this.smoothZoom) * Math.min(1, dt * 10);
+    const damp = Math.min(1, dt * 11);
+    this.smoothOrbitYaw += (targetYaw - this.smoothOrbitYaw) * damp;
+    this.smoothOpYaw += ((config.operatorYaw ?? targetYaw) - this.smoothOpYaw) * damp;
+    this.smoothPetYaw += ((config.petYaw ?? 0.28) - this.smoothPetYaw) * damp;
+    this.smoothVehYaw += ((config.vehicleYaw ?? Math.PI * 0.24) - this.smoothVehYaw) * damp;
+    this.smoothWeaponYaw += ((config.weaponYaw ?? Math.PI * 0.42) - this.smoothWeaponYaw) * damp;
+    this.smoothBackpackYaw += ((config.backpackYaw ?? Math.PI) - this.smoothBackpackYaw) * damp;
+    this.smoothImplantYaw += ((config.implantYaw ?? 0) - this.smoothImplantYaw) * damp;
+    this.smoothOrbitPitch += (targetPitch - this.smoothOrbitPitch) * damp;
+    this.smoothZoom += (targetZoom - this.smoothZoom) * damp;
+
+    // Step elastic pop-in scale springs on swap
+    const swapKeys: ShowcaseObjectTarget[] = ['operator', 'pet', 'vehicle', 'weapon', 'backpack', 'implant'];
+    for (const sk of swapKeys) {
+      if (this.swapAnimProgress[sk] < 1) {
+        this.swapAnimProgress[sk] = Math.min(1, this.swapAnimProgress[sk] + dt * 2.75);
+      }
+    }
+
+    // Animate expanding ring burst particles
+    for (let i = this.swapPulseRings.length - 1; i >= 0; i--) {
+      const pr = this.swapPulseRings[i];
+      pr.age += dt;
+      const t = Math.min(1, pr.age / pr.maxAge);
+      const sc = 0.7 + t * pr.maxScale;
+      pr.mesh.scale.set(sc, sc, 1);
+      (pr.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.9;
+      if (pr.age >= pr.maxAge) {
+        this.showcaseSubject.remove(pr.mesh);
+        pr.mesh.geometry.dispose();
+        (pr.mesh.material as THREE.Material).dispose();
+        this.swapPulseRings.splice(i, 1);
+      }
+    }
 
     // Animate showcase hero & teammate
     const poseBase = {
@@ -4010,44 +4248,73 @@ export class OpenWorldSceneRenderer {
       emote: config.emote,
     };
 
+    // Keep the parent stage stationary so each 3D object rotates ONLY on its OWN independent Y axis!
+    this.showcaseSubject.rotation.y = 0;
+
     if (this.showcaseOperator) {
       this.showcaseOperator.updatePose(poseBase);
+      this.showcaseOperator.root.rotation.y = this.smoothOpYaw;
+      this.showcaseOperator.root.scale.setScalar(computeSwapPopScale(this.swapAnimProgress.operator));
     }
     if (this.showcaseTeammate) {
       this.showcaseTeammate.updatePose({ ...poseBase, time: timeSec + 0.7, emote: 'none' });
     }
     if (this.showcasePet) {
       this.showcasePet.update(timeSec, 0, config.emote !== 'none' || config.kind === 'pet');
+      this.showcasePet.root.rotation.y = this.smoothPetYaw;
+      this.showcasePet.root.scale.setScalar(computeSwapPopScale(this.swapAnimProgress.pet));
     }
-    if (this.showcaseWeapon) {
+    if (this.showcaseVehicle) {
+      this.showcaseVehicle.root.rotation.y = this.smoothVehYaw;
+      this.showcaseVehicle.root.scale.setScalar(
+        this.swapBaseVehScale * computeSwapPopScale(this.swapAnimProgress.vehicle),
+      );
+    }
+    if (this.showcaseWeapon && !config.previewCombo) {
       this.showcaseWeapon.root.position.y = 1.38 + Math.sin(timeSec * 2.0) * 0.04;
-      this.showcaseWeapon.root.rotation.y = Math.PI * 0.42 + Math.sin(timeSec * 0.6) * 0.08;
+      this.showcaseWeapon.root.rotation.y = this.smoothWeaponYaw;
+      this.showcaseWeapon.root.scale.setScalar(2.65 * computeSwapPopScale(this.swapAnimProgress.weapon));
     }
     if (this.showcaseImplantGroup) {
-      this.showcaseImplantGroup.position.y = 1.36 + Math.sin(timeSec * 2.4) * 0.06;
-      this.showcaseImplantGroup.rotation.y = timeSec * 0.75;
+      this.showcaseImplantGroup.position.y =
+        (config.previewCombo ? 1.28 : 1.36) + Math.sin(timeSec * 2.4) * 0.06;
+      this.showcaseImplantGroup.rotation.y = this.smoothImplantYaw + timeSec * 0.35;
+      const baseImpScale = config.previewCombo ? 0.82 : 1.0;
+      this.showcaseImplantGroup.scale.setScalar(
+        baseImpScale * computeSwapPopScale(this.swapAnimProgress.implant),
+      );
     }
-    if (this.showcaseBackpack) {
+    if (this.showcaseBackpack && !config.previewCombo) {
       this.showcaseBackpack.root.position.y = 1.24 + Math.sin(timeSec * 2.1) * 0.045;
+      this.showcaseBackpack.root.rotation.y = this.smoothBackpackYaw;
+      this.showcaseBackpack.root.scale.setScalar(computeSwapPopScale(this.swapAnimProgress.backpack));
     }
 
-    const baseRadius =
-      config.kind === 'vehicle'
-        ? 6.9
+    const baseRadius = config.previewCombo
+      ? config.kind === 'vehicle'
+        ? 6.3
         : config.kind === 'pet'
-          ? 2.25
+          ? 3.85
+          : 4.15
+      : config.kind === 'vehicle'
+        ? 6.8
+        : config.kind === 'pet'
+          ? 2.15
           : config.kind === 'backpack'
-            ? 2.75
+            ? 2.65
             : config.kind === 'implant'
-              ? 3.15
+              ? 3.05
               : config.kind === 'weapon'
-                ? 3.25
+                ? 3.15
                 : config.kind === 'squad'
                   ? 4.75
-                  : 4.15;
+                  : 4.05;
     const radius = baseRadius * this.smoothZoom;
-    const lookHeight =
-      config.kind === 'vehicle'
+    const lookHeight = config.previewCombo
+      ? config.kind === 'vehicle'
+        ? 0.96
+        : 0.92
+      : config.kind === 'vehicle'
         ? 0.92
         : config.kind === 'pet'
           ? 0.24
@@ -4057,13 +4324,14 @@ export class OpenWorldSceneRenderer {
               ? 1.24
               : 0.96;
     const focusX = TERRACE_POS.x;
-    const focusY = TERRACE_POS.y + lookHeight;
+    const focusY = TERRACE_POS.y + subjectLift + lookHeight;
     const focusZ = TERRACE_POS.z;
 
+    // Camera stays fixed facing the front of the terrace — only zoom & gentle vertical pitch adjust!
     const cosP = Math.cos(this.smoothOrbitPitch);
-    const camX = focusX + Math.sin(this.smoothOrbitYaw) * cosP * radius;
-    const camY = Math.max(TERRACE_POS.y + 0.45, focusY + Math.sin(this.smoothOrbitPitch) * radius);
-    const camZ = focusZ + Math.cos(this.smoothOrbitYaw) * cosP * radius;
+    const camX = focusX;
+    const camY = Math.max(TERRACE_POS.y + subjectLift + 0.34, focusY + Math.sin(this.smoothOrbitPitch) * radius);
+    const camZ = focusZ + cosP * radius;
 
     this.camera.fov = 44;
     this.camera.updateProjectionMatrix();

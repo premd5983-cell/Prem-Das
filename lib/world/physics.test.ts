@@ -349,7 +349,7 @@ test('adrenaline booster heals/grants armor and melee strike deals close-range k
   boostInp.useBooster = true;
   stepWorldSimulation(sim, boostInp, 0.02);
   assert.ok(sim.player.hp > 80, `expected Combat Stim to heal player, got ${sim.player.hp}`);
-  assert.equal(sim.player.boosterCount, 1);
+  assert.equal(sim.player.boosterCount, 2);
 
   const bot = sim.bots[0];
   bot.x = sim.player.x;

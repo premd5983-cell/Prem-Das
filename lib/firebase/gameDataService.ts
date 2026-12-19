@@ -31,6 +31,7 @@ import type {
   WeaponId,
   WeaponSkinId,
 } from '@/lib/world/types';
+import { sanitizeLoadout } from '@/lib/world/deviceAndLoadout';
 
 export interface FirestorePlayerProfile {
   uid: string;
@@ -136,23 +137,36 @@ function normalizePublicProfile(
   const callsign = sanitizeCallsign(typeof source.callsign === 'string' ? source.callsign : fallbackCallsign);
   const xp = clampNum(source.xp, 0, 50_000_000, 0);
   const level = clampNum(source.level ?? computeLevelFromXp(xp), 1, 999, 1);
+  const cleanLoadout = sanitizeLoadout({
+    operatorId: source.operatorId,
+    operatorSkinId: source.operatorSkinId,
+    weaponId: source.weaponId,
+    weaponSkinId: source.weaponSkinId,
+    backpackId: source.backpackId,
+    petId: source.petId,
+    vehicleId: source.vehicleId,
+    vehicleSkinId: source.vehicleSkinId,
+    mapThemeId: source.mapThemeId,
+    implantId: source.implantId,
+    visorTintId: source.visorTintId,
+  });
   return {
     uid,
     callsign,
     callsignLower: callsign.toLowerCase(),
     photoURL: typeof source.photoURL === 'string' ? source.photoURL.slice(0, 512) : '',
     tagline: typeof source.tagline === 'string' ? source.tagline.slice(0, 120) : '',
-    operatorId: source.operatorId || 'kaelen',
-    operatorSkinId: source.operatorSkinId || 'default',
-    weaponId: source.weaponId || 'ar',
-    weaponSkinId: source.weaponSkinId || 'matte_black',
-    backpackId: source.backpackId || 'tactical_pack',
-    petId: source.petId || 'dragon',
-    vehicleId: source.vehicleId || 'gwagon',
-    vehicleSkinId: source.vehicleSkinId || 'obsidian',
-    mapThemeId: source.mapThemeId || 'tokyo',
-    implantId: source.implantId || 'neural_optics',
-    visorTintId: source.visorTintId || 'amber',
+    operatorId: cleanLoadout.operatorId,
+    operatorSkinId: cleanLoadout.operatorSkinId,
+    weaponId: cleanLoadout.weaponId,
+    weaponSkinId: cleanLoadout.weaponSkinId,
+    backpackId: cleanLoadout.backpackId,
+    petId: cleanLoadout.petId,
+    vehicleId: cleanLoadout.vehicleId,
+    vehicleSkinId: cleanLoadout.vehicleSkinId,
+    mapThemeId: cleanLoadout.mapThemeId,
+    implantId: cleanLoadout.implantId,
+    visorTintId: cleanLoadout.visorTintId,
     level,
     xp,
     credits: clampNum(source.credits, 0, 50_000_000, 2450),
@@ -198,11 +212,13 @@ export async function loadOrBootstrapFirestoreAccount(params: {
 
     if (snap.exists()) {
       const data = snap.data() as Partial<FirestorePlayerProfile>;
+      const validLoadout = sanitizeLoadout(data, params.defaults);
       const merged = normalizePublicProfile(
         params.uid,
         {
           ...params.defaults,
           ...data,
+          ...validLoadout,
           photoURL: data.photoURL || params.photoURL || '',
           online: true,
         },

@@ -50,7 +50,7 @@ import {
   Laptop,
   Users,
   Sparkles,
-  Home,
+  ShoppingCart,
   SlidersHorizontal,
   Backpack,
   Mic,
@@ -61,7 +61,7 @@ import {
   Send,
   ZoomIn,
   ZoomOut,
-  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   AppLanguage,
@@ -111,6 +111,12 @@ import {
 } from '@/lib/world/types';
 import type { SquadVoiceSnapshot } from '@/lib/multiplayer/voiceChat';
 import type { FriendRecord, FriendRequestRecord, SquadInviteRecord } from '@/lib/firebase/gameDataService';
+import {
+  getThumbnailForOperator,
+  getThumbnailForVehicle,
+  getThumbnailForWeapon,
+  type LobbyViewMode,
+} from '@/lib/world/deviceAndLoadout';
 import dynamic from 'next/dynamic';
 import { IronReignLogo } from './IronReignLogo';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -119,9 +125,6 @@ const ProfilePanel = dynamic(
   () => import('./ProfilePanel').then((m) => m.ProfilePanel),
   { ssr: false },
 );
-const TacticalGoogleMap = dynamic(() => import('./TacticalGoogleMap'), {
-  ssr: false,
-});
 
 export interface CloudProfileSummary {
   callsign: string;
@@ -259,8 +262,8 @@ function StatBarRow({
 interface MainMenuHubProps {
   activeTab: MenuTab;
   onTabChange: (tab: MenuTab) => void;
-  lobbyViewMode: 'live' | 'inspect';
-  onLobbyViewModeChange: (mode: 'live' | 'inspect') => void;
+  lobbyViewMode: LobbyViewMode;
+  onLobbyViewModeChange: (mode: LobbyViewMode) => void;
   mode: GameMode;
   onModeChange: (mode: GameMode) => void;
   mapThemeId: MapThemeId;
@@ -365,10 +368,10 @@ interface MainMenuHubProps {
 }
 
 const OBSIDIAN_PANEL =
-  'rounded-xl border border-white/18 bg-[linear-gradient(145deg,rgba(16,23,38,0.88)_0%,rgba(7,11,20,0.92)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_14px_40px_rgba(0,0,0,0.62)] backdrop-blur-md';
+  'rounded-xl border border-white/18 bg-[linear-gradient(145deg,rgba(14,20,34,0.92)_0%,rgba(6,10,18,0.95)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_12px_32px_rgba(0,0,0,0.62)]';
 
 const OBSIDIAN_BTN =
-  'rounded-lg border border-white/18 bg-[linear-gradient(145deg,rgba(20,28,46,0.82)_0%,rgba(9,13,24,0.88)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-md transition hover:border-[#fde68a]/70 hover:bg-white/15';
+  'rounded-lg border border-white/18 bg-[linear-gradient(145deg,rgba(18,26,42,0.9)_0%,rgba(8,12,22,0.93)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] transition hover:border-[#fde68a]/70 hover:bg-white/15';
 
 const EMOTE_ICON_MAP: Partial<Record<EmoteId, React.ComponentType<{ className?: string }>>> = {
   party: PartyPopper,
@@ -401,7 +404,7 @@ function CircularEmoteWheel({
       className="relative flex items-center justify-center select-none"
       style={{ width: wheelSize, height: wheelSize }}
     >
-      <div className="pointer-events-none absolute inset-0 rounded-full border border-white/25 bg-[radial-gradient(circle,rgba(12,18,30,0.5)_28%,rgba(10,16,28,0.9)_70%,rgba(6,10,18,0.96)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl" />
+      <div className="pointer-events-none absolute inset-0 rounded-full border border-white/25 bg-[radial-gradient(circle,rgba(12,18,30,0.72)_28%,rgba(10,16,28,0.94)_70%,rgba(6,10,18,0.98)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_42px_rgba(0,0,0,0.78)]" />
       <div className="pointer-events-none absolute inset-4 rounded-full border border-white/12" />
       {EMOTE_LIST.map((em, idx) => {
         const angle = (idx / EMOTE_LIST.length) * Math.PI * 2 - Math.PI / 2;
@@ -560,7 +563,6 @@ export function MainMenuHub({
   onSignInGoogle,
   onSignOutGoogle,
   onRefreshLeaderboard,
-  googleMapsApiKey,
   onOpenInteractiveMap,
   onEnterArena,
   onResetHudLayout,
@@ -582,7 +584,9 @@ export function MainMenuHub({
   const [showLobbyEmoteWheel, setShowLobbyEmoteWheel] = useState(false);
   const [showCustomizeStrip, setShowCustomizeStrip] = useState(false);
   const [petFilter, setPetFilter] = useState<'all' | PetCategory>('all');
-  const [mapPanelTab, setMapPanelTab] = useState<'arenas' | 'satellite'>('arenas');
+  const [showCartStore, setShowCartStore] = useState(false);
+  const [storeCategory, setStoreCategory] = useState<'skins' | 'weapons' | 'pets' | 'vehicles'>('skins');
+  const [storeNotice, setStoreNotice] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
@@ -722,20 +726,34 @@ export function MainMenuHub({
     { id: 'backpacks', label: lang.backpacks, icon: Backpack, testId: 'right-menu-backpacks' },
   ];
 
-  const slimBottomTabs: Array<{
-    id: 'deploy' | 'maps' | 'armory' | 'vault' | 'pets' | 'garage' | 'backpacks';
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    testId: string;
-  }> = [
-    { id: 'deploy', label: lang.home, icon: Home, testId: 'slim-tab-home' },
-    { id: 'maps', label: lang.maps, icon: MapIcon, testId: 'slim-tab-maps' },
-    { id: 'armory', label: lang.guns, icon: Crosshair, testId: 'slim-tab-armory' },
-    { id: 'vault', label: lang.character, icon: Shield, testId: 'slim-tab-vault' },
-    { id: 'pets', label: lang.pets, icon: PawPrint, testId: 'slim-tab-pets' },
-    { id: 'garage', label: lang.vehicles, icon: Car, testId: 'slim-tab-garage' },
-    { id: 'backpacks', label: lang.backpacks, icon: Backpack, testId: 'slim-tab-backpacks' },
-  ];
+  const cyclePet = (delta: number) => {
+    const activePets = PET_LIST.filter((p) => p.id !== 'none');
+    const curIdx = activePets.findIndex((p) => p.id === petId);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const next = activePets[(baseIdx + delta + activePets.length) % activePets.length];
+    if (next) onPetChange(next.id);
+  };
+
+  const cycleVehicle = (delta: number) => {
+    const curIdx = VEHICLE_LIST.findIndex((v) => v.id === vehicleId);
+    const baseIdx = curIdx >= 0 ? curIdx : 0;
+    const next = VEHICLE_LIST[(baseIdx + delta + VEHICLE_LIST.length) % VEHICLE_LIST.length];
+    if (next) onVehicleChange(next.id);
+  };
+
+  const handleStorePurchaseOrEquip = (label: string, cost: number, onEquip: () => void) => {
+    if (cost > 0 && profile.credits < cost) {
+      setStoreNotice(`Need ${cost - profile.credits} more credits for ${label}`);
+      setTimeout(() => setStoreNotice(null), 2200);
+      return;
+    }
+    if (cost > 0) {
+      onProfileChange({ ...profile, credits: Math.max(0, profile.credits - cost) });
+    }
+    onEquip();
+    setStoreNotice(`Equipped ${label}`);
+    setTimeout(() => setStoreNotice(null), 2000);
+  };
 
   const weaponBonusNotes = useMemo(() => {
     const notes: string[] = [];
@@ -764,26 +782,11 @@ export function MainMenuHub({
               setShowLobbyEmoteWheel(false);
               onTabChange('deploy');
             }}
-            className="shrink-0 cursor-pointer text-left"
+            className="shrink-0 cursor-pointer rounded-lg border border-white/16 bg-[#090f1d]/82 px-2.5 py-1 text-left shadow-md transition hover:border-[#fde68a]/50"
             aria-label="Return to Home Lobby"
           >
             <IronReignLogo size="sm" />
           </button>
-
-          {!isHomeScreen && (
-            <button
-              type="button"
-              data-testid="top-back-home-btn"
-              onClick={() => {
-                setShowCustomizeStrip(false);
-                onTabChange('deploy');
-              }}
-              className={`${OBSIDIAN_BTN} flex h-9 items-center gap-1 px-2.5 font-mono text-[9px] font-bold tracking-[0.12em] text-slate-100 uppercase cursor-pointer`}
-            >
-              <ChevronLeft className="h-3.5 w-3.5 text-[#fde68a]" />
-              <span>{lang.home}</span>
-            </button>
-          )}
 
           <button
             type="button"
@@ -792,13 +795,13 @@ export function MainMenuHub({
               setShowLobbyEmoteWheel(false);
               setShowTeammatesDrawer(false);
               setShowCustomizeStrip(false);
-              setMapPanelTab('arenas');
+              setShowCartStore(false);
               onTabChange(isMapsOpen ? 'deploy' : 'maps');
             }}
-            className={`flex h-9 sm:h-10 items-center gap-2 rounded-lg border px-3 font-mono text-[10px] font-bold tracking-[0.12em] uppercase transition cursor-pointer backdrop-blur-md ${
+            className={`flex h-9 sm:h-10 items-center gap-2 rounded-lg border px-3 font-mono text-[10px] font-bold tracking-[0.12em] uppercase transition cursor-pointer ${
               isMapsOpen
                 ? 'border-[#fde68a] bg-[#f5b027]/28 text-[#fef3c7] shadow-[0_0_20px_rgba(245,176,39,0.28)]'
-                : 'border-white/22 bg-[#0b1120]/84 text-white hover:border-[#fde68a]/80 hover:bg-white/14'
+                : 'border-white/22 bg-[#0b1120]/92 text-white hover:border-[#fde68a]/80 hover:bg-white/14'
             }`}
           >
             <MapIcon className="h-3.5 w-3.5 shrink-0 text-[#fde68a]" />
@@ -813,6 +816,24 @@ export function MainMenuHub({
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            data-testid="cart-store-btn"
+            onClick={() => {
+              setShowLobbyEmoteWheel(false);
+              setShowTeammatesDrawer(false);
+              setShowCartStore((v) => !v);
+            }}
+            aria-label="Open Tactical Store & Cart"
+            title="Store & Cart"
+            className={`${OBSIDIAN_BTN} flex h-9 sm:h-10 items-center gap-1.5 px-2.5 font-mono text-[9px] sm:text-[10px] font-bold uppercase cursor-pointer ${
+              showCartStore ? 'border-[#fde68a] bg-[#f5b027]/26 text-[#fef3c7]' : 'border-white/22 text-amber-200 hover:border-[#fde68a]/75'
+            }`}
+          >
+            <ShoppingCart className="h-3.5 w-3.5 text-[#fde68a]" />
+            <span className="hidden sm:inline">SHOP</span>
+          </button>
+
           <button
             type="button"
             onClick={handleToggleTimeOfDay}
@@ -891,9 +912,85 @@ export function MainMenuHub({
         </div>
       </header>
 
-      {/* ONE CLEAN RIGHT-SIDE MENU RAIL ON HOME SCREEN */}
+      {/* LEFT-SIDE HOME LOBBY MENU RAIL (Guns, Characters, Pets, Vehicles, Backpacks, Emotes) */}
       {isHomeScreen && (
-        <div className="pointer-events-auto fixed right-2.5 sm:right-4 top-1/2 z-30 flex -translate-y-1/2 items-center gap-2.5">
+        <div className="pointer-events-auto fixed left-2.5 sm:left-4 top-1/2 z-30 flex -translate-y-1/2 items-center gap-2.5 [@media(max-height:500px)]:top-auto [@media(max-height:500px)]:bottom-2.5 [@media(max-height:500px)]:translate-y-0">
+          <nav
+            aria-label="Home Lobby Left Menu"
+            data-testid="left-side-home-menu"
+            className={`${OBSIDIAN_PANEL} flex flex-col items-stretch gap-1 p-1.5 w-[74px] sm:w-[86px] [@media(max-height:500px)]:gap-0.5 [@media(max-height:500px)]:p-1 [@media(max-height:500px)]:w-[72px]`}
+          >
+            {rightMenuItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={item.testId}
+                  onClick={() => {
+                    setShowTeammatesDrawer(false);
+                    setShowLobbyEmoteWheel(false);
+                    setShowCustomizeStrip(false);
+                    onTabChange(item.id);
+                  }}
+                  className="group flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-lg border border-transparent py-1.5 text-slate-200 transition hover:border-[#fde68a]/65 hover:bg-white/12 hover:text-white active:scale-[0.97] cursor-pointer [@media(max-height:500px)]:min-h-[40px] [@media(max-height:500px)]:gap-0.5 [@media(max-height:500px)]:py-1"
+                >
+                  <Icon className="h-4.5 w-4.5 text-slate-100 group-hover:text-[#fde68a] [@media(max-height:500px)]:h-4 [@media(max-height:500px)]:w-4" />
+                  <span className="font-mono text-[8px] font-bold tracking-[0.06em] uppercase leading-none">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+
+            <div className="my-0.5 h-px w-full bg-white/14" />
+
+            <button
+              type="button"
+              data-testid="lobby-emote-wheel-btn"
+              onClick={() => {
+                setShowTeammatesDrawer(false);
+                setShowLobbyEmoteWheel((v) => !v);
+              }}
+              aria-label="Open Emote Wheel"
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-1 rounded-lg border py-1.5 transition cursor-pointer [@media(max-height:500px)]:min-h-[40px] [@media(max-height:500px)]:gap-0.5 [@media(max-height:500px)]:py-1 ${
+                showLobbyEmoteWheel || lobbyEmote !== 'none'
+                  ? 'border-[#fde68a] bg-[#f5b027]/25 text-[#fef3c7]'
+                  : 'border-transparent text-slate-200 hover:border-[#fde68a]/60 hover:bg-white/12 hover:text-white'
+              }`}
+            >
+              <Smile className="h-4.5 w-4.5 [@media(max-height:500px)]:h-4 [@media(max-height:500px)]:w-4" />
+              <span className="font-mono text-[8px] font-bold tracking-[0.06em] uppercase leading-none">
+                {lang.emotes}
+              </span>
+            </button>
+          </nav>
+
+          <AnimatePresence>
+            {showLobbyEmoteWheel && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.88, x: -10 }}
+                animate={{ opacity: 1, scale: 1, x: 0 }}
+                exit={{ opacity: 0, scale: 0.88, x: -10 }}
+                transition={{ duration: 0.16 }}
+              >
+                <CircularEmoteWheel
+                  activeEmote={lobbyEmote}
+                  onSelect={(id) => onLobbyEmoteChange(id)}
+                  onClose={() => setShowLobbyEmoteWheel(false)}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+
+      {/* RIGHT-SIDE SQUAD BUTTON & DRAWER (Adjusted cleanly like before) */}
+      {isHomeScreen && (
+        <div
+          data-testid="right-side-squad-dock"
+          className="pointer-events-auto fixed right-2.5 sm:right-4 top-1/2 z-30 flex -translate-y-1/2 items-center gap-2.5"
+        >
           <AnimatePresence>
             {showTeammatesDrawer && (
               <motion.aside
@@ -1413,27 +1510,10 @@ export function MainMenuHub({
             )}
           </AnimatePresence>
 
-          <AnimatePresence>
-            {showLobbyEmoteWheel && !showTeammatesDrawer && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.82, x: 16 }}
-                animate={{ opacity: 1, scale: 1, x: 0 }}
-                exit={{ opacity: 0, scale: 0.82, x: 16 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 26 }}
-              >
-                <CircularEmoteWheel
-                  activeEmote={lobbyEmote}
-                  onSelect={(id) => onLobbyEmoteChange(id)}
-                  onClose={() => setShowLobbyEmoteWheel(false)}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           <nav
-            aria-label="Home Lobby Right Menu"
+            aria-label="Squad Dock"
             data-testid="right-side-home-menu"
-            className={`${OBSIDIAN_PANEL} flex flex-col items-stretch gap-1 p-1.5 w-[74px] sm:w-[88px]`}
+            className={`${OBSIDIAN_PANEL} flex flex-col items-stretch gap-1 p-1.5 w-[68px] sm:w-[78px]`}
           >
             <button
               type="button"
@@ -1445,13 +1525,13 @@ export function MainMenuHub({
               }}
               aria-label="Toggle Squad & Friends Panel"
               data-testid="teammates-plus-btn"
-              className={`relative flex flex-col items-center justify-center gap-0.5 rounded-lg border py-2 transition cursor-pointer ${
+              className={`relative flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-lg border py-2 transition cursor-pointer ${
                 showTeammatesDrawer || roomCode
                   ? 'border-[#fde68a] bg-[#f5b027]/26 text-[#fef3c7]'
-                  : 'border-white/18 bg-white/8 text-white hover:border-[#fde68a]/75 hover:bg-white/14'
+                  : 'border-white/20 bg-white/10 text-white hover:border-[#fde68a]/80 hover:bg-white/16'
               }`}
             >
-              {showTeammatesDrawer ? <X className="h-4 w-4" /> : <Plus className="h-4.5 w-4.5 text-[#fde68a]" />}
+              {showTeammatesDrawer ? <X className="h-4.5 w-4.5" /> : <Users className="h-4.5 w-4.5 text-[#fde68a]" />}
               <span className="font-mono text-[8px] font-bold tracking-[0.1em] uppercase leading-none">
                 {roomCode ? roomCode : 'SQUAD'}
               </span>
@@ -1462,450 +1542,632 @@ export function MainMenuHub({
               )}
             </button>
 
-            <div className="my-0.5 h-px w-full bg-white/12" />
-
-            {rightMenuItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={item.testId}
-                  onClick={() => {
-                    setShowTeammatesDrawer(false);
-                    setShowLobbyEmoteWheel(false);
-                    setShowCustomizeStrip(false);
-                    onTabChange(item.id);
-                  }}
-                  className="group flex flex-col items-center justify-center gap-1 rounded-lg border border-transparent py-2 text-slate-200 transition hover:border-[#fde68a]/60 hover:bg-white/12 hover:text-white cursor-pointer"
-                >
-                  <Icon className="h-4 w-4 text-slate-200 group-hover:text-[#fde68a]" />
-                  <span className="font-mono text-[8px] font-bold tracking-[0.08em] uppercase leading-none">
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-
-            <div className="my-0.5 h-px w-full bg-white/12" />
-
             <button
               type="button"
-              data-testid="lobby-emote-wheel-btn"
-              onClick={() => {
-                setShowTeammatesDrawer(false);
-                setShowLobbyEmoteWheel((v) => !v);
-              }}
-              aria-label="Open Emote Wheel"
-              className={`flex flex-col items-center justify-center gap-1 rounded-lg border py-2 transition cursor-pointer ${
-                showLobbyEmoteWheel || lobbyEmote !== 'none'
-                  ? 'border-[#fde68a] bg-[#f5b027]/25 text-[#fef3c7]'
-                  : 'border-transparent text-slate-200 hover:border-[#fde68a]/60 hover:bg-white/12 hover:text-white'
+              data-testid="squad-quick-bot-btn"
+              onClick={onToggleBotTeammate}
+              aria-label="Toggle AI Squad Bot"
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg border py-1.5 transition cursor-pointer ${
+                botTeammateEnabled
+                  ? 'border-cyan-300/80 bg-cyan-500/22 text-cyan-100'
+                  : 'border-transparent text-slate-300 hover:border-white/25 hover:bg-white/10 hover:text-white'
               }`}
             >
-              <Smile className="h-4 w-4" />
-              <span className="font-mono text-[8px] font-bold tracking-[0.08em] uppercase leading-none">
-                {lang.emotes}
+              <Bot className="h-4 w-4" />
+              <span className="font-mono text-[7px] font-bold tracking-[0.06em] uppercase leading-none">
+                {botTeammateEnabled ? 'BOT ON' : 'AI BOT'}
               </span>
             </button>
           </nav>
         </div>
       )}
 
-      {/* SIDEWAYS SLIDE-IN FULL-SCREEN MAPS PANEL */}
+      {/* SLIM RIGHT-SIDE MAP SELECTION PANEL (Keeps full 3D lobby visible!) */}
       <AnimatePresence>
         {isMapsOpen && (
           <motion.section
             key="maps-slide-panel"
-            initial={{ opacity: 0, x: '100%' }}
+            initial={{ opacity: 0, x: 24 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: '100%' }}
-            transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+            exit={{ opacity: 0, x: 24 }}
+            transition={{ duration: 0.16 }}
             data-testid="drawer-maps"
-            className="pointer-events-auto fixed inset-x-2.5 bottom-2.5 top-15 sm:inset-x-4 sm:bottom-4 sm:top-16 z-30 flex flex-col overflow-hidden rounded-2xl border border-white/20 bg-[linear-gradient(145deg,rgba(12,18,30,0.94)_0%,rgba(6,10,18,0.97)_100%)] p-3.5 sm:p-5 shadow-[0_24px_64px_rgba(0,0,0,0.78)] backdrop-blur-xl"
+            className="pointer-events-auto fixed right-2.5 sm:right-4 bottom-2.5 sm:bottom-4 top-14 sm:top-16 z-30 flex w-[min(84vw,292px)] flex-col overflow-hidden rounded-2xl border border-white/24 bg-[linear-gradient(155deg,rgba(10,16,28,0.92)_0%,rgba(5,9,16,0.95)_100%)] p-3 shadow-[0_20px_56px_rgba(0,0,0,0.82)]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/14 pb-3">
-              <div>
-                <div className="font-mono text-[9px] tracking-[0.2em] text-[#fde68a] uppercase">
-                  5 BATTLE ARENAS · DROP SECTORS · TACTICAL RECON
+            <div className="flex items-start justify-between gap-2 border-b border-white/14 pb-2.5">
+              <div className="min-w-0">
+                <div className="font-mono text-[8px] tracking-[0.18em] text-[#fde68a] uppercase">
+                  SELECT ARENA
                 </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-black tracking-wider text-white uppercase leading-tight">
+                <h2 className="truncate font-display text-xl sm:text-2xl font-black tracking-wider text-white uppercase leading-tight">
                   {currentMap.name}
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                data-testid="close-maps-panel-btn"
+                onClick={() => onTabChange('deploy')}
+                aria-label="Close Maps Panel"
+                className="shrink-0 rounded-lg border border-white/18 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
+              {MAP_THEME_LIST.map((m) => {
+                const active = m.id === mapThemeId;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    data-testid={`map-card-${m.id}`}
+                    onClick={() => onMapThemeChange(m.id)}
+                    className={`group relative flex min-h-[62px] w-full items-center gap-2.5 overflow-hidden rounded-xl border p-1.5 text-left transition cursor-pointer ${
+                      active
+                        ? 'border-[#fde68a] bg-[#f5b027]/16 shadow-[0_0_16px_rgba(245,176,39,0.25)]'
+                        : 'border-white/14 bg-black/50 hover:border-white/40'
+                    }`}
+                  >
+                    <div className="relative h-12 w-18 shrink-0 overflow-hidden rounded-lg border border-white/20">
+                      <Image
+                        src={m.loadingImage}
+                        alt={m.name}
+                        fill
+                        sizes="72px"
+                        referrerPolicy="no-referrer"
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate font-display text-sm sm:text-base font-extrabold tracking-wider text-white uppercase leading-tight">
+                          {m.name}
+                        </span>
+                        {active && (
+                          <span className="shrink-0 rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[6.5px] font-black text-black uppercase">
+                            ON
+                          </span>
+                        )}
+                      </div>
+                      <div className="truncate font-mono text-[7.5px] uppercase" style={{ color: m.accentHex }}>
+                        {m.subtitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+
+              <div className="pt-1">
+                <div className="mb-1 font-mono text-[8px] tracking-[0.18em] text-slate-300/80 uppercase">
+                  DROP SECTOR
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {DROP_ZONE_LIST.map((dz) => (
+                    <button
+                      key={dz.id}
+                      type="button"
+                      onClick={() => onDropZoneChange(dz.id)}
+                      className={`rounded-lg border px-2 py-1.5 text-left transition cursor-pointer ${
+                        dz.id === dropZoneId
+                          ? 'border-[#fde68a]/85 bg-[#f5b027]/22 text-white'
+                          : 'border-white/14 bg-black/40 text-slate-200/80 hover:border-white/30'
+                      }`}
+                    >
+                      <div className="truncate font-mono text-[8.5px] font-bold uppercase">{dz.name}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-2.5 space-y-1.5 border-t border-white/12 pt-2.5">
+              <div className="flex items-center justify-between gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleTimeOfDay}
+                  className="flex min-h-[34px] flex-1 items-center justify-center gap-1 rounded-lg border border-white/18 bg-white/8 px-2 font-mono text-[8.5px] font-bold text-slate-100 uppercase hover:border-[#fde68a] cursor-pointer"
+                >
+                  {isNightMode ? <Moon className="h-3 w-3 text-sky-300" /> : <Sun className="h-3 w-3 text-amber-300" />}
+                  <span>{isNightMode ? 'NIGHT' : 'DAY'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={onOpenInteractiveMap}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-300/50 bg-cyan-500/20 px-2.5 py-1.5 font-mono text-[9px] font-bold text-cyan-100 hover:bg-cyan-500/35 cursor-pointer"
+                  className="flex min-h-[34px] items-center justify-center gap-1 rounded-lg border border-cyan-300/45 bg-cyan-500/18 px-2.5 font-mono text-[8.5px] font-bold text-cyan-100 hover:bg-cyan-500/30 cursor-pointer"
                 >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  ZOOM MAP
+                  <Maximize2 className="h-3 w-3" />
+                  <span>ZOOM</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="map-confirm-apply-btn"
+                  onClick={() => onTabChange('deploy')}
+                  className="min-h-[38px] rounded-lg border border-white/25 bg-white/12 font-mono text-[9px] font-bold text-white uppercase hover:border-[#fde68a] cursor-pointer"
+                >
+                  APPLY
                 </button>
                 <button
                   type="button"
                   onClick={onEnterArena}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#fde68a]/85 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_100%)] px-4 py-1.5 font-display text-base font-black tracking-wider text-[#090c10] uppercase cursor-pointer"
+                  className="flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-[#fde68a]/90 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_100%)] font-display text-base font-black tracking-wider text-[#090c10] uppercase cursor-pointer"
                 >
                   <Play className="h-3.5 w-3.5 fill-current" />
-                  {lang.enterArena}
-                </button>
-                <button
-                  type="button"
-                  data-testid="close-maps-panel-btn"
-                  onClick={() => onTabChange('deploy')}
-                  aria-label="Close Maps Panel"
-                  className="rounded-lg border border-white/18 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
+                  <span>{lang.enterArena}</span>
                 </button>
               </div>
-            </div>
-
-            <div className="mt-3 grid grid-cols-2 gap-1.5 max-w-md">
-              {(
-                [
-                  { id: 'arenas', label: 'ARENA SELECT', testId: 'map-subtab-arenas' },
-                  { id: 'satellite', label: 'SATELLITE RECON', testId: 'map-subtab-satellite' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  data-testid={tab.testId}
-                  onClick={() => setMapPanelTab(tab.id)}
-                  className={`rounded-lg border py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
-                    mapPanelTab === tab.id
-                      ? 'border-[#fde68a]/80 bg-white/16 text-white'
-                      : 'border-white/12 bg-black/35 text-slate-300 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-3 flex-1 overflow-y-auto pr-1">
-              {mapPanelTab === 'satellite' ? (
-                <div className="h-full min-h-[300px] overflow-hidden rounded-xl border border-white/15">
-                  <TacticalGoogleMap
-                    apiKey={googleMapsApiKey}
-                    selectedDropZoneId={dropZoneId}
-                    onSelectDropZone={onDropZoneChange}
-                  />
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {MAP_THEME_LIST.map((m) => {
-                      const active = m.id === mapThemeId;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          data-testid={`map-card-${m.id}`}
-                          onClick={() => onMapThemeChange(m.id)}
-                          className={`group relative flex items-center gap-3 overflow-hidden rounded-xl border p-2.5 text-left transition cursor-pointer ${
-                            active
-                              ? 'border-[#fde68a] bg-white/15 shadow-[0_0_20px_rgba(245,176,39,0.22)]'
-                              : 'border-white/14 bg-black/40 hover:border-white/35'
-                          }`}
-                        >
-                          <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-white/20">
-                            <Image
-                              src={m.loadingImage}
-                              alt={m.name}
-                              fill
-                              sizes="96px"
-                              referrerPolicy="no-referrer"
-                              className="object-cover"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-display text-lg font-extrabold tracking-wider text-white uppercase leading-tight truncate">
-                                {m.name}
-                              </span>
-                              {active && (
-                                <span className="rounded bg-[#f5b027] px-1.5 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                                  ACTIVE
-                                </span>
-                              )}
-                            </div>
-                            <div className="font-mono text-[8px] uppercase truncate" style={{ color: m.accentHex }}>
-                              {m.subtitle}
-                            </div>
-                            <div className="mt-1 text-[10px] text-slate-300/80 line-clamp-2">{m.atmosphere}</div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div>
-                    <div className="mb-1.5 font-mono text-[9px] tracking-[0.2em] text-slate-300/80 uppercase">
-                      DROP SECTOR
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {DROP_ZONE_LIST.map((dz) => (
-                        <button
-                          key={dz.id}
-                          type="button"
-                          onClick={() => onDropZoneChange(dz.id)}
-                          className={`rounded-lg border px-3 py-2 text-left transition cursor-pointer ${
-                            dz.id === dropZoneId
-                              ? 'border-[#fde68a]/85 bg-[#f5b027]/22 text-white'
-                              : 'border-white/14 bg-black/35 text-slate-200/80 hover:border-white/30'
-                          }`}
-                        >
-                          <div className="font-mono text-[10px] font-bold uppercase truncate">{dz.name}</div>
-                          <div className="font-mono text-[8px] text-amber-200/80 uppercase truncate">{dz.threat}</div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </motion.section>
         )}
       </AnimatePresence>
 
-      {/* SELECTION SCREEN FLOATING STATS & ADVANTAGES CARD */}
+      {/* SELECTION SCREEN: TOP 2-MODE / 3-STATE BAR + LEFT THUMBNAIL STRIP + RIGHT STATS CARD */}
       {isSelectionScreen && (
-        <div className="pointer-events-none my-1.5 flex flex-1 items-start justify-between">
-          <aside
-            data-testid="selection-stats-card"
-            className={`${OBSIDIAN_PANEL} pointer-events-auto w-[238px] sm:w-[272px] p-3 space-y-2.5`}
-          >
-            {normalizedTab === 'armory' &&
-              (armoryInspectMode === 'implant' ? (
+        <div className="pointer-events-none my-1 flex flex-1 flex-col gap-1.5 overflow-hidden">
+          {/* Top-center View Mode Switcher: Live Lobby | Preview Only -> (Object Only / Character + Object) */}
+          <div className="pointer-events-auto mx-auto flex flex-wrap items-center justify-center gap-1.5">
+            <div
+              data-testid="lobby-view-mode-switcher"
+              className="flex items-center gap-1 rounded-lg border border-white/20 bg-[#080d18]/92 p-0.5 shadow-lg"
+            >
+              <button
+                type="button"
+                data-testid="view-mode-live"
+                onClick={() => onLobbyViewModeChange('live')}
+                className={`flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[9px] font-bold tracking-wider uppercase transition cursor-pointer ${
+                  lobbyViewMode === 'live' ? 'bg-[#f5b027] text-black' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Sparkles className="h-3 w-3" />
+                <span>LIVE LOBBY</span>
+              </button>
+              <button
+                type="button"
+                data-testid="view-mode-inspect"
+                onClick={() =>
+                  onLobbyViewModeChange(lobbyViewMode === 'live' ? 'preview_object' : lobbyViewMode)
+                }
+                className={`flex min-h-[34px] items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[9px] font-bold tracking-wider uppercase transition cursor-pointer ${
+                  lobbyViewMode !== 'live' ? 'bg-cyan-400 text-black' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Eye className="h-3 w-3" />
+                <span>PREVIEW ONLY</span>
+              </button>
+            </div>
+
+            {lobbyViewMode !== 'live' && (
+              <div
+                data-testid="preview-submode-switcher"
+                className="flex items-center gap-1 rounded-lg border border-cyan-300/45 bg-[#07121f]/94 p-0.5 shadow-lg"
+              >
+                <button
+                  type="button"
+                  data-testid="view-mode-object"
+                  onClick={() => onLobbyViewModeChange('preview_object')}
+                  className={`min-h-[34px] rounded-md px-2.5 py-1 font-mono text-[9px] font-bold uppercase transition cursor-pointer ${
+                    lobbyViewMode === 'preview_object'
+                      ? 'bg-cyan-300 text-black'
+                      : 'text-cyan-100/80 hover:text-white'
+                  }`}
+                >
+                  OBJECT ONLY
+                </button>
+                <button
+                  type="button"
+                  data-testid="view-mode-combo"
+                  onClick={() => onLobbyViewModeChange('preview_combo')}
+                  className={`min-h-[34px] rounded-md px-2.5 py-1 font-mono text-[9px] font-bold uppercase transition cursor-pointer ${
+                    lobbyViewMode === 'preview_combo'
+                      ? 'bg-[#fde68a] text-black'
+                      : 'text-amber-100/80 hover:text-white'
+                  }`}
+                >
+                  CHAR + OBJECT
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="pointer-events-none flex min-h-0 flex-1 items-start justify-between gap-2">
+            {/* LEFT-SIDE VERTICAL THUMBNAIL PICKER */}
+            <aside
+              data-testid={`left-selector-${normalizedTab}`}
+              className={`${OBSIDIAN_PANEL} pointer-events-auto flex max-h-full w-[166px] sm:w-[214px] flex-col gap-1.5 overflow-hidden p-2`}
+            >
+              {normalizedTab === 'pets' && (
+                <div className="grid grid-cols-3 gap-1 rounded-md border border-white/12 bg-black/50 p-0.5">
+                  {(
+                    [
+                      { id: 'all', label: 'ALL' },
+                      { id: 'animal', label: 'ANIM' },
+                      { id: 'fantasy', label: 'MYTH' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      data-testid={`pet-filter-${f.id}`}
+                      onClick={() => setPetFilter(f.id)}
+                      className={`min-h-[28px] rounded font-mono text-[8px] font-bold uppercase cursor-pointer ${
+                        petFilter === f.id ? 'bg-[#f5b027] text-black' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain touch-pan-y pr-0.5">
+                {normalizedTab === 'armory' &&
+                  WEAPON_LIST.map((w) => {
+                    const active = w.id === weaponId;
+                    const m = weaponMastery[w.id] || { kills: 0, headshots: 0 };
+                    const thumb = getThumbnailForWeapon(w.id);
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        data-testid={`weapon-card-${w.id}`}
+                        onClick={() => {
+                          onArmoryInspectModeChange('weapon');
+                          onWeaponChange(w.id);
+                        }}
+                        className={`flex min-h-[54px] w-full shrink-0 items-center gap-2 rounded-lg border p-1.5 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#fde68a] bg-[#f5b027]/20 text-white'
+                            : 'border-white/14 bg-black/50 text-slate-200 hover:border-white/40'
+                        }`}
+                      >
+                        <div className="relative h-10 w-12 shrink-0 overflow-hidden rounded-md border border-white/18 bg-[#0b1220]">
+                          {thumb ? (
+                            <Image src={thumb} alt={w.name} fill sizes="48px" referrerPolicy="no-referrer" className="object-cover" />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center"><Crosshair className="h-4 w-4 text-amber-300" /></div>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-extrabold uppercase leading-tight">{w.name}</div>
+                          <div className="font-mono text-[8px] text-slate-300/85 uppercase">
+                            DMG {w.damage} · {m.kills}K
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                {normalizedTab === 'vault' &&
+                  OPERATOR_LIST.map((op) => {
+                    const active = op.id === operatorId;
+                    const thumb = getThumbnailForOperator(op.id);
+                    return (
+                      <button
+                        key={op.id}
+                        type="button"
+                        data-testid={`operator-card-${op.id}`}
+                        onClick={() => onOperatorChange(op.id)}
+                        className={`flex min-h-[54px] w-full shrink-0 items-center gap-2 rounded-lg border p-1.5 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#fde68a] bg-[#f5b027]/20 text-white'
+                            : 'border-white/14 bg-black/50 text-slate-200 hover:border-white/40'
+                        }`}
+                      >
+                        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-white/25">
+                          <Image src={thumb} alt={op.fullName} fill sizes="40px" referrerPolicy="no-referrer" className="object-cover object-top" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1">
+                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: op.visual.accentGlowHex }} />
+                            <span className="truncate font-display text-sm font-extrabold uppercase leading-tight">{op.firstName}</span>
+                          </div>
+                          <div className="truncate font-mono text-[8px] text-slate-300/85 uppercase">{op.role}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                {normalizedTab === 'garage' &&
+                  VEHICLE_LIST.map((v) => {
+                    const active = v.id === vehicleId;
+                    const thumb = getThumbnailForVehicle(v.id);
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        data-testid={`vehicle-card-${v.id}`}
+                        onClick={() => onVehicleChange(v.id)}
+                        className={`flex min-h-[54px] w-full shrink-0 items-center gap-2 rounded-lg border p-1.5 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#fde68a] bg-[#f5b027]/20 text-white'
+                            : 'border-white/14 bg-black/50 text-slate-200 hover:border-white/40'
+                        }`}
+                      >
+                        <div className="relative h-10 w-12 shrink-0 overflow-hidden rounded-md border border-white/18 bg-[#0b1220]">
+                          <Image src={thumb} alt={v.name} fill sizes="48px" referrerPolicy="no-referrer" className="object-cover" />
+                          <span className="absolute bottom-0.5 right-0.5 rounded bg-black/80 p-0.5">
+                            {v.kind === 'bike' ? <Bike className="h-2.5 w-2.5 text-cyan-300" /> : <Car className="h-2.5 w-2.5 text-amber-300" />}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-extrabold uppercase leading-tight">{v.name}</div>
+                          <div className="font-mono text-[8px] text-slate-300/85 uppercase">
+                            {Math.round(v.maxSpeed * 3.6)} KM/H · {v.armor}H
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                {normalizedTab === 'backpacks' &&
+                  BACKPACK_LIST.map((bp) => {
+                    const active = bp.id === backpackId;
+                    return (
+                      <button
+                        key={bp.id}
+                        type="button"
+                        data-testid={`backpack-card-${bp.id}`}
+                        onClick={() => onBackpackChange(bp.id)}
+                        className={`flex min-h-[54px] w-full shrink-0 items-center gap-2 rounded-lg border p-1.5 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#fde68a] bg-[#f5b027]/20 text-white'
+                            : 'border-white/14 bg-black/50 text-slate-200 hover:border-white/40'
+                        }`}
+                      >
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/22"
+                          style={{ background: `radial-gradient(circle, ${bp.accentHex}44 0%, rgba(8,12,20,0.95) 80%)` }}
+                        >
+                          <Backpack className="h-5 w-5" style={{ color: bp.accentHex }} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-extrabold uppercase leading-tight">{bp.name}</div>
+                          <div className="font-mono text-[8px] text-cyan-200/90 uppercase">{bp.capacityLabel}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                {normalizedTab === 'pets' &&
+                  filteredPets.map((pet) => {
+                    const active = pet.id === petId;
+                    return (
+                      <button
+                        key={pet.id}
+                        type="button"
+                        data-testid={`pet-card-${pet.id}`}
+                        onClick={() => onPetChange(pet.id)}
+                        className={`flex min-h-[52px] w-full shrink-0 items-center gap-2 rounded-lg border p-1.5 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#fde68a] bg-[#f5b027]/20 text-white'
+                            : 'border-white/14 bg-black/50 text-slate-200 hover:border-white/40'
+                        }`}
+                      >
+                        <div
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-white/22"
+                          style={{ background: `radial-gradient(circle, ${pet.accentHex}4a 0%, rgba(8,12,20,0.95) 80%)` }}
+                        >
+                          <PawPrint className="h-4.5 w-4.5" style={{ color: pet.accentHex }} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-display text-sm font-extrabold uppercase leading-tight">{pet.name}</div>
+                          <div className="truncate font-mono text-[8px] text-slate-300/85 uppercase">{pet.species}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            </aside>
+
+            {/* Open 360° Drag Zone in Center */}
+            <div className="pointer-events-none flex-1" />
+
+            {/* RIGHT-SIDE COMPACT STATS, ADVANTAGES & 360° CONTROLS */}
+            <aside
+              data-testid="selection-stats-card"
+              className={`${OBSIDIAN_PANEL} pointer-events-auto hidden sm:block max-h-full w-[228px] overflow-y-auto p-3 space-y-2`}
+            >
+              {normalizedTab === 'armory' &&
+                (armoryInspectMode === 'implant' ? (
+                  <>
+                    <div className="border-b border-white/12 pb-1.5">
+                      <div className="font-mono text-[8px] tracking-[0.18em] text-cyan-300 uppercase">
+                        CYBER IMPLANT · {currentImplant.slot}
+                      </div>
+                      <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
+                        {currentImplant.name}
+                      </h2>
+                    </div>
+                    <div className="space-y-1.5">
+                      <StatBarRow label="ARMOR BONUS" valueText={`+${currentImplant.armorBonus}`} pct={Math.min(100, 35 + currentImplant.armorBonus * 2.5)} color="#38bdf8" />
+                      <StatBarRow label="SPEED BOOST" valueText={`${Math.round(currentImplant.speedMult * 100)}%`} pct={Math.min(100, currentImplant.speedMult * 80)} color="#34d399" />
+                      <StatBarRow label="RECOIL CTRL" valueText={`${Math.round((2 - currentImplant.recoilMult) * 100)}%`} pct={Math.min(100, (2 - currentImplant.recoilMult) * 80)} color="#a78bfa" />
+                    </div>
+                    <div className="rounded-lg border border-cyan-300/35 bg-cyan-500/12 px-2 py-1.5 font-mono text-[9px] text-cyan-100">
+                      {currentImplant.bonusLabel}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-start justify-between gap-2 border-b border-white/12 pb-1.5">
+                      <div>
+                        <div className="font-mono text-[8px] tracking-[0.18em] text-[#fde68a] uppercase">
+                          {currentWeapon.category} · {currentWeapon.caliber}
+                        </div>
+                        <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
+                          {currentWeapon.name}
+                        </h2>
+                      </div>
+                      <span className="rounded border border-amber-300/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[8px] font-bold text-[#fde68a]">
+                        x{currentWeapon.headshotMult.toFixed(1)}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      <StatBarRow label="DAMAGE" valueText={`${currentWeapon.damage}`} pct={(currentWeapon.damage / 95) * 100} color="#f5b027" />
+                      <StatBarRow label="FIRE RATE" valueText={`${currentWeapon.fireRate.toFixed(1)}/s`} pct={(currentWeapon.fireRate / 13) * 100} color="#38bdf8" />
+                      <StatBarRow label="ACCURACY" valueText={`${clampPct((1 - currentWeapon.spreadAds / 0.028) * 100)}%`} pct={(1 - currentWeapon.spreadAds / 0.028) * 100} color="#34d399" />
+                      <StatBarRow label="RANGE" valueText={`${currentWeapon.range}m`} pct={(currentWeapon.range / 170) * 100} color="#fb923c" />
+                    </div>
+                    <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1 font-mono text-[8px] text-amber-100 leading-relaxed">
+                      {weaponBonusNotes}
+                    </div>
+                  </>
+                ))}
+
+              {normalizedTab === 'vault' && (
                 <>
                   <div className="border-b border-white/12 pb-1.5">
-                    <div className="font-mono text-[8px] tracking-[0.18em] text-cyan-300 uppercase">
-                      CYBER IMPLANT · {currentImplant.slot}
+                    <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: currentOp.visual.accentGlowHex }}>
+                      {currentOp.role} · {currentOp.origin}
                     </div>
-                    <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
-                      {currentImplant.name}
+                    <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
+                      {currentOp.fullName}
                     </h2>
                   </div>
                   <div className="space-y-1.5">
-                    <StatBarRow
-                      label="ARMOR BONUS"
-                      valueText={`+${currentImplant.armorBonus}`}
-                      pct={Math.min(100, 35 + currentImplant.armorBonus * 2.5)}
-                      color="#38bdf8"
-                    />
-                    <StatBarRow
-                      label="SPEED BOOST"
-                      valueText={`${Math.round(currentImplant.speedMult * 100)}%`}
-                      pct={Math.min(100, currentImplant.speedMult * 80)}
-                      color="#34d399"
-                    />
-                    <StatBarRow
-                      label="RECOIL CTRL"
-                      valueText={`${Math.round((2 - currentImplant.recoilMult) * 100)}%`}
-                      pct={Math.min(100, (2 - currentImplant.recoilMult) * 80)}
-                      color="#a78bfa"
-                    />
+                    <StatBarRow label="ARMOR" valueText={`${currentOp.stats.armor}`} pct={currentOp.stats.armor} color="#f5b027" />
+                    <StatBarRow label="MOBILITY" valueText={`${currentOp.stats.mobility}`} pct={currentOp.stats.mobility} color="#34d399" />
+                    <StatBarRow label="PRECISION" valueText={`${currentOp.stats.precision}`} pct={currentOp.stats.precision} color="#38bdf8" />
+                    <StatBarRow label="TACTICS" valueText={`${currentOp.stats.tactics}`} pct={currentOp.stats.tactics} color="#c084fc" />
                   </div>
-                  <div className="rounded-lg border border-cyan-300/35 bg-cyan-500/12 px-2 py-1.5 font-mono text-[9px] text-cyan-100">
-                    <span className="font-bold text-white uppercase">ADVANTAGE: </span>
-                    {currentImplant.bonusLabel}
+                  <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1 font-mono text-[8px] text-amber-100 leading-relaxed">
+                    <span className="font-bold text-[#fde68a] uppercase">{currentOp.specialMove.name}: </span>
+                    {currentOp.specialMove.description}
                   </div>
                 </>
-              ) : (
+              )}
+
+              {normalizedTab === 'pets' && (
                 <>
                   <div className="flex items-start justify-between gap-2 border-b border-white/12 pb-1.5">
                     <div>
-                      <div className="font-mono text-[8px] tracking-[0.18em] text-[#fde68a] uppercase">
-                        {currentWeapon.category} · {currentWeapon.caliber}
+                      <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: currentPet.accentHex }}>
+                        {currentPet.species}
                       </div>
-                      <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
-                        {currentWeapon.name}
+                      <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
+                        {currentPet.name}
                       </h2>
                     </div>
-                    <span className="rounded border border-amber-300/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[8px] font-bold text-[#fde68a]">
-                      HS x{currentWeapon.headshotMult.toFixed(1)}
+                    <span className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 font-mono text-[7px] font-bold text-slate-200 uppercase">
+                      {currentPet.category}
                     </span>
                   </div>
                   <div className="space-y-1.5">
-                    <StatBarRow label="DAMAGE" valueText={`${currentWeapon.damage}`} pct={(currentWeapon.damage / 95) * 100} color="#f5b027" />
-                    <StatBarRow
-                      label="FIRE RATE"
-                      valueText={`${currentWeapon.fireRate.toFixed(1)}/s`}
-                      pct={(currentWeapon.fireRate / 13) * 100}
-                      color="#38bdf8"
-                    />
-                    <StatBarRow
-                      label="ACCURACY"
-                      valueText={`${clampPct((1 - currentWeapon.spreadAds / 0.028) * 100)}%`}
-                      pct={(1 - currentWeapon.spreadAds / 0.028) * 100}
-                      color="#34d399"
-                    />
-                    <StatBarRow
-                      label="RECOIL CTRL"
-                      valueText={`${clampPct((1 - currentWeapon.recoilKick / 0.065) * 100)}%`}
-                      pct={(1 - currentWeapon.recoilKick / 0.065) * 100}
-                      color="#a78bfa"
-                    />
-                    <StatBarRow
-                      label="RANGE"
-                      valueText={`${currentWeapon.range}m`}
-                      pct={(currentWeapon.range / 170) * 100}
-                      color="#fb923c"
-                    />
+                    <StatBarRow label="AGILITY" valueText={`${currentPetStats.agility}`} pct={currentPetStats.agility} color="#34d399" />
+                    <StatBarRow label="AURA" valueText={`${currentPetStats.aura}`} pct={currentPetStats.aura} color={currentPet.accentHex} />
+                    <StatBarRow label="STEALTH" valueText={`${currentPetStats.stealth}`} pct={currentPetStats.stealth} color="#38bdf8" />
                   </div>
-                  <div className="flex items-center justify-between font-mono text-[8px] text-slate-300 border-t border-white/10 pt-1.5 uppercase">
-                    <span>MAG: {currentWeapon.magSize} RDS</span>
-                    <span>RELOAD: {currentWeapon.reloadTime.toFixed(1)}s</span>
-                  </div>
-                  <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1.5 font-mono text-[8px] text-amber-100 leading-relaxed">
-                    <span className="font-bold text-[#fde68a] uppercase">ADVANTAGE: </span>
-                    {weaponBonusNotes}
+                  <div className="rounded-lg border border-cyan-300/35 bg-cyan-500/12 px-2 py-1 font-mono text-[8px] text-cyan-100 leading-relaxed">
+                    {currentPet.perk}
                   </div>
                 </>
-              ))}
+              )}
 
-            {normalizedTab === 'vault' && (
-              <>
-                <div className="border-b border-white/12 pb-1.5">
-                  <div
-                    className="font-mono text-[8px] tracking-[0.18em] uppercase"
-                    style={{ color: currentOp.visual.accentGlowHex }}
-                  >
-                    {currentOp.role} · {currentOp.origin}
-                  </div>
-                  <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
-                    {currentOp.fullName}
-                  </h2>
-                </div>
-                <div className="space-y-1.5">
-                  <StatBarRow label="ARMOR" valueText={`${currentOp.stats.armor}`} pct={currentOp.stats.armor} color="#f5b027" />
-                  <StatBarRow label="MOBILITY" valueText={`${currentOp.stats.mobility}`} pct={currentOp.stats.mobility} color="#34d399" />
-                  <StatBarRow label="PRECISION" valueText={`${currentOp.stats.precision}`} pct={currentOp.stats.precision} color="#38bdf8" />
-                  <StatBarRow label="TACTICS" valueText={`${currentOp.stats.tactics}`} pct={currentOp.stats.tactics} color="#c084fc" />
-                </div>
-                <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1.5 font-mono text-[8px] text-amber-100 leading-relaxed">
-                  <span className="font-bold text-[#fde68a] uppercase">ABILITY ({currentOp.specialMove.name}): </span>
-                  {currentOp.specialMove.description}
-                </div>
-              </>
-            )}
-
-            {normalizedTab === 'pets' && (
-              <>
-                <div className="flex items-start justify-between gap-2 border-b border-white/12 pb-1.5">
-                  <div>
-                    <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: currentPet.accentHex }}>
-                      {currentPet.species} · {currentPet.sizeLabel}
-                    </div>
-                    <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
-                      {currentPet.name}
+              {normalizedTab === 'garage' && (
+                <>
+                  <div className="border-b border-white/12 pb-1.5">
+                    <div className="font-mono text-[8px] tracking-[0.18em] text-cyan-300 uppercase">{currentVehicle.category}</div>
+                    <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
+                      {currentVehicle.name}
                     </h2>
                   </div>
-                  <span className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 font-mono text-[8px] font-bold text-slate-200 uppercase">
-                    {currentPet.category}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  <StatBarRow label="AGILITY" valueText={`${currentPetStats.agility}`} pct={currentPetStats.agility} color="#34d399" />
-                  <StatBarRow label="AURA POWER" valueText={`${currentPetStats.aura}`} pct={currentPetStats.aura} color={currentPet.accentHex} />
-                  <StatBarRow label="STEALTH" valueText={`${currentPetStats.stealth}`} pct={currentPetStats.stealth} color="#38bdf8" />
-                </div>
-                <div className="rounded-lg border border-cyan-300/35 bg-cyan-500/12 px-2 py-1.5 font-mono text-[8px] text-cyan-100 leading-relaxed">
-                  <span className="font-bold text-cyan-200 uppercase">PERK: </span>
-                  {currentPet.perk} — {currentPet.description}
-                </div>
-              </>
-            )}
-
-            {normalizedTab === 'garage' && (
-              <>
-                <div className="border-b border-white/12 pb-1.5">
-                  <div className="font-mono text-[8px] tracking-[0.18em] text-cyan-300 uppercase">
-                    {currentVehicle.category}
+                  <div className="space-y-1.5">
+                    <StatBarRow label="TOP SPEED" valueText={`${Math.round(currentVehicle.maxSpeed * 3.6)} KM/H`} pct={(currentVehicle.maxSpeed / 42) * 100} color="#f5b027" />
+                    <StatBarRow label="ARMOR" valueText={`${currentVehicle.armor} HP`} pct={(currentVehicle.armor / 360) * 100} color="#38bdf8" />
+                    <StatBarRow label="ACCEL" valueText={`${currentVehicle.accel} m/s²`} pct={(currentVehicle.accel / 28) * 100} color="#34d399" />
                   </div>
-                  <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
-                    {currentVehicle.name}
-                  </h2>
-                </div>
-                <div className="space-y-1.5">
-                  <StatBarRow
-                    label="TOP SPEED"
-                    valueText={`${Math.round(currentVehicle.maxSpeed * 3.6)} KM/H`}
-                    pct={(currentVehicle.maxSpeed / 42) * 100}
-                    color="#f5b027"
-                  />
-                  <StatBarRow
-                    label="ARMOR"
-                    valueText={`${currentVehicle.armor} HP`}
-                    pct={(currentVehicle.armor / 360) * 100}
-                    color="#38bdf8"
-                  />
-                  <StatBarRow
-                    label="ACCELERATION"
-                    valueText={`${currentVehicle.accel} m/s²`}
-                    pct={(currentVehicle.accel / 28) * 100}
-                    color="#34d399"
-                  />
-                  <StatBarRow
-                    label="HANDLING"
-                    valueText={`${currentVehicle.turnRate.toFixed(1)} rad/s`}
-                    pct={(currentVehicle.turnRate / 3.4) * 100}
-                    color="#c084fc"
-                  />
-                </div>
-                <div className="rounded-lg border border-cyan-300/35 bg-cyan-500/12 px-2 py-1.5 font-mono text-[8px] text-cyan-100 leading-relaxed">
-                  <span className="font-bold text-cyan-200 uppercase">ADVANTAGE: </span>
-                  {currentVehicle.kind === 'bike'
-                    ? 'Ultra-agile narrow flanking & rapid boost acceleration.'
-                    : currentVehicle.armor >= 300
-                      ? 'Heavy reinforced chassis for armored squad pushes.'
-                      : 'High-velocity street pursuit with balanced nitro control.'}
-                </div>
-              </>
-            )}
+                </>
+              )}
 
-            {normalizedTab === 'backpacks' && (
-              <>
-                <div className="flex items-start justify-between gap-2 border-b border-white/12 pb-1.5">
-                  <div>
+              {normalizedTab === 'backpacks' && (
+                <>
+                  <div className="border-b border-white/12 pb-1.5">
                     <div className="font-mono text-[8px] tracking-[0.18em] uppercase" style={{ color: currentBackpack.accentHex }}>
                       {currentBackpack.tier}
                     </div>
-                    <h2 className="font-display text-xl font-black tracking-wider text-white uppercase leading-tight">
+                    <h2 className="font-display text-lg font-black tracking-wider text-white uppercase leading-tight">
                       {currentBackpack.name}
                     </h2>
                   </div>
-                  <span className="rounded border border-cyan-300/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[8px] font-bold text-cyan-100">
-                    {currentBackpack.capacityLabel}
-                  </span>
-                </div>
-                <div className="space-y-1.5">
-                  <StatBarRow label="CAPACITY" valueText={currentBackpack.capacityLabel} pct={currentPackStats.capacity} color="#f5b027" />
-                  <StatBarRow label="BACK ARMOR" valueText={`${currentPackStats.armor}%`} pct={currentPackStats.armor} color="#38bdf8" />
-                  <StatBarRow label="MOBILITY" valueText={`${currentPackStats.mobility}%`} pct={currentPackStats.mobility} color="#34d399" />
-                </div>
-                <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1.5 font-mono text-[8px] text-amber-100 leading-relaxed">
-                  <span className="font-bold text-[#fde68a] uppercase">ADVANTAGE: </span>
-                  {currentBackpack.description}
-                </div>
-              </>
-            )}
-          </aside>
-
-          <div className="pointer-events-none flex-1" />
+                  <div className="space-y-1.5">
+                    <StatBarRow label="CAPACITY" valueText={currentBackpack.capacityLabel} pct={currentPackStats.capacity} color="#f5b027" />
+                    <StatBarRow label="ARMOR" valueText={`${currentPackStats.armor}%`} pct={currentPackStats.armor} color="#38bdf8" />
+                    <StatBarRow label="MOBILITY" valueText={`${currentPackStats.mobility}%`} pct={currentPackStats.mobility} color="#34d399" />
+                  </div>
+                  <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/12 px-2 py-1 font-mono text-[8px] text-amber-100 leading-relaxed">
+                    {currentBackpack.description}
+                  </div>
+                </>
+              )}
+            </aside>
+          </div>
         </div>
       )}
 
       {isHomeScreen && <div className="pointer-events-none flex-1" />}
 
-      {/* HOME SCREEN CLEAN BOTTOM FOOTER */}
+      {/* HOME SCREEN FOOTER: Quick Pet & Vehicle Pills + SOLO/CO-OP/1v1 Stacked ABOVE PLAY */}
       {isHomeScreen && (
-        <footer className="pointer-events-none flex items-end justify-end gap-2">
-          <div className="pointer-events-auto flex items-center gap-2">
-            <div className={`${OBSIDIAN_PANEL} flex items-center gap-0.5 p-1`}>
+        <footer className="pointer-events-none flex items-end justify-between gap-2">
+          {/* Quick Pet & Vehicle Lobby Selectors (with instant 3D swap FX) */}
+          <div className="pointer-events-auto ml-[80px] sm:ml-[96px] flex flex-wrap items-center gap-1.5">
+            <div
+              data-testid="lobby-quick-pet"
+              className={`${OBSIDIAN_PANEL} flex items-center gap-0.5 px-1.5 py-1`}
+            >
+              <PawPrint className="h-3.5 w-3.5 shrink-0 text-amber-300 mx-0.5" />
+              <button
+                type="button"
+                data-testid="lobby-quick-pet-cycle"
+                onClick={() => cyclePet(1)}
+                className="max-w-[92px] truncate px-1 font-mono text-[8.5px] font-bold text-white uppercase hover:text-[#fde68a] cursor-pointer"
+                title="Tap to swap pet"
+              >
+                {currentPet.id === 'none' ? 'NO PET' : currentPet.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => cyclePet(1)}
+                aria-label="Next Pet"
+                className="flex h-6 w-6 items-center justify-center rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+              >
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </div>
+
+            <div
+              data-testid="lobby-quick-vehicle"
+              className={`${OBSIDIAN_PANEL} flex items-center gap-0.5 px-1.5 py-1`}
+            >
+              {currentVehicle.kind === 'bike' ? (
+                <Bike className="h-3.5 w-3.5 shrink-0 text-cyan-300 mx-0.5" />
+              ) : (
+                <Car className="h-3.5 w-3.5 shrink-0 text-cyan-300 mx-0.5" />
+              )}
+              <button
+                type="button"
+                data-testid="lobby-quick-vehicle-cycle"
+                onClick={() => cycleVehicle(1)}
+                className="max-w-[100px] truncate px-1 font-mono text-[8.5px] font-bold text-white uppercase hover:text-cyan-200 cursor-pointer"
+                title="Tap to swap vehicle"
+              >
+                {currentVehicle.name}
+              </button>
+              <button
+                type="button"
+                onClick={() => cycleVehicle(1)}
+                aria-label="Next Vehicle"
+                className="flex h-6 w-6 items-center justify-center rounded bg-white/10 text-slate-200 hover:bg-white/20 cursor-pointer"
+              >
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex flex-col items-end gap-1.5">
+            <div data-testid="lobby-mode-selector" className={`${OBSIDIAN_PANEL} flex items-center gap-0.5 p-1`}>
               {(
                 [
                   { id: 'solo', label: 'SOLO' },
@@ -1916,9 +2178,10 @@ export function MainMenuHub({
                 <button
                   key={m.id}
                   type="button"
+                  data-testid={`mode-btn-${m.id}`}
                   onClick={() => onModeChange(m.id)}
-                  className={`rounded-md px-2.5 py-1.5 font-mono text-[9px] font-bold tracking-[0.12em] uppercase transition cursor-pointer ${
-                    mode === m.id ? 'bg-white/20 text-[#fef3c7]' : 'text-slate-300/80 hover:text-white'
+                  className={`rounded-md px-2.5 py-1 font-mono text-[9px] font-bold tracking-[0.12em] uppercase transition cursor-pointer ${
+                    mode === m.id ? 'bg-[#f5b027]/28 text-[#fef3c7] border border-[#fde68a]/65' : 'border border-transparent text-slate-300/85 hover:text-white'
                   }`}
                 >
                   {m.label}
@@ -1930,7 +2193,7 @@ export function MainMenuHub({
               type="button"
               data-testid="enter-arena-btn"
               onClick={onEnterArena}
-              className="group flex items-center gap-2.5 rounded-xl border border-[#fde68a]/90 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_52%,#b56b12_100%)] px-7 sm:px-9 py-2.5 sm:py-3 text-[#090c10] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_12px_34px_rgba(245,176,39,0.42)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer"
+              className="group flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#fde68a]/90 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_52%,#b56b12_100%)] px-8 sm:px-10 py-2.5 sm:py-3 text-[#090c10] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_12px_34px_rgba(245,176,39,0.42)] transition hover:brightness-110 active:scale-[0.98] cursor-pointer"
             >
               <Play className="h-5 w-5 fill-current" />
               <span className="font-display text-xl sm:text-2xl font-black tracking-[0.14em] uppercase">
@@ -2281,359 +2544,83 @@ export function MainMenuHub({
             )}
           </AnimatePresence>
 
-          <section className={`${OBSIDIAN_PANEL} px-2.5 py-2 sm:px-3.5 space-y-2`}>
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div
-                data-testid="lobby-view-mode-switcher"
-                className="flex items-center gap-1 rounded-lg border border-white/16 bg-black/50 p-0.5"
-              >
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <div className={`${OBSIDIAN_PANEL} flex items-center gap-1 p-1`}>
+              {(normalizedTab === 'armory' || normalizedTab === 'vault' || normalizedTab === 'garage') && (
                 <button
                   type="button"
-                  data-testid="view-mode-live"
-                  onClick={() => onLobbyViewModeChange('live')}
-                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[9px] font-bold tracking-wider uppercase transition cursor-pointer ${
-                    lobbyViewMode === 'live' ? 'bg-[#f5b027] text-black' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  <span>LIVE LOBBY</span>
-                </button>
-                <button
-                  type="button"
-                  data-testid="view-mode-inspect"
-                  onClick={() => onLobbyViewModeChange('inspect')}
-                  className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-mono text-[9px] font-bold tracking-wider uppercase transition cursor-pointer ${
-                    lobbyViewMode === 'inspect' ? 'bg-cyan-400 text-black' : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Eye className="h-3 w-3" />
-                  <span>PREVIEW ONLY</span>
-                </button>
-              </div>
-
-              {normalizedTab === 'pets' ? (
-                <div className="flex items-center gap-1 rounded-lg border border-white/14 bg-black/45 p-0.5">
-                  {(
-                    [
-                      { id: 'all', label: 'ALL (10)' },
-                      { id: 'animal', label: 'ANIMALS' },
-                      { id: 'fantasy', label: 'FANTASY' },
-                    ] as const
-                  ).map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      data-testid={`pet-filter-${f.id}`}
-                      onClick={() => setPetFilter(f.id)}
-                      className={`rounded-md px-2 py-1 font-mono text-[9px] font-bold uppercase transition cursor-pointer ${
-                        petFilter === f.id
-                          ? 'bg-white/20 text-[#fef3c7] border border-[#fde68a]/65'
-                          : 'border border-transparent text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="hidden lg:block font-mono text-[8px] tracking-[0.15em] text-slate-300/75 uppercase">
-                  {lobbyViewMode === 'inspect'
-                    ? '360° PREVIEW UNIVERSE · DRAG TO ROTATE · SCROLL OR +/- TO ZOOM'
-                    : 'LIVE LOBBY · DRAG TO ORBIT CHARACTER, GUN, PET & VEHICLE'}
-                </div>
-              )}
-
-              <div className="flex items-center gap-1">
-                {(normalizedTab === 'armory' || normalizedTab === 'vault' || normalizedTab === 'garage') && (
-                  <button
-                    type="button"
-                    data-testid="toggle-customize-strip-btn"
-                    onClick={() => setShowCustomizeStrip((v) => !v)}
-                    className={`flex h-7 items-center gap-1 rounded-md border px-2 font-mono text-[8px] font-bold uppercase transition cursor-pointer ${
-                      showCustomizeStrip
-                        ? 'border-cyan-300 bg-cyan-400/25 text-white'
-                        : 'border-white/18 bg-black/45 text-slate-200 hover:border-white/40'
-                    }`}
-                  >
-                    <SlidersHorizontal className="h-3 w-3" />
-                    <span>{normalizedTab === 'armory' ? 'GEAR' : 'SKINS'}</span>
-                  </button>
-                )}
-
-                {onZoomShowcase && (
-                  <>
-                    <button
-                      type="button"
-                      data-testid="showcase-zoom-in-btn"
-                      onClick={() => onZoomShowcase(-0.14)}
-                      title="Zoom In"
-                      aria-label="Zoom In"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-white/18 bg-black/45 text-slate-200 hover:border-cyan-300 hover:text-white cursor-pointer"
-                    >
-                      <ZoomIn className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="showcase-zoom-out-btn"
-                      onClick={() => onZoomShowcase(0.14)}
-                      title="Zoom Out"
-                      aria-label="Zoom Out"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-white/18 bg-black/45 text-slate-200 hover:border-cyan-300 hover:text-white cursor-pointer"
-                    >
-                      <ZoomOut className="h-3.5 w-3.5" />
-                    </button>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  onClick={onToggleShowcaseAutoRotate}
-                  data-testid="showcase-autorotate-btn"
-                  title="360° Auto Spin"
-                  className={`flex h-7 w-7 items-center justify-center rounded-md border transition cursor-pointer ${
-                    showcaseAutoRotate
-                      ? 'border-cyan-300 bg-cyan-400/25 text-cyan-100'
+                  data-testid="toggle-customize-strip-btn"
+                  onClick={() => setShowCustomizeStrip((v) => !v)}
+                  className={`flex h-8 items-center gap-1 rounded-md border px-2 font-mono text-[8px] font-bold uppercase transition cursor-pointer ${
+                    showCustomizeStrip
+                      ? 'border-cyan-300 bg-cyan-400/25 text-white'
                       : 'border-white/18 bg-black/45 text-slate-200 hover:border-white/40'
                   }`}
                 >
-                  <RotateCw className={`h-3.5 w-3.5 ${showcaseAutoRotate ? 'animate-spin' : ''}`} />
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span>{normalizedTab === 'armory' ? 'GEAR' : 'SKINS'}</span>
                 </button>
+              )}
 
-                <button
-                  type="button"
-                  onClick={onResetShowcaseView}
-                  title="Reset 3D View"
-                  className="hidden sm:flex h-7 items-center rounded-md border border-white/18 bg-black/45 px-2 font-mono text-[8px] font-bold text-slate-200 uppercase hover:border-white/40 cursor-pointer"
-                >
-                  RESET
-                </button>
-
-                <button
-                  type="button"
-                  data-testid="bottom-bar-play-btn"
-                  onClick={onEnterArena}
-                  className="flex h-7 items-center gap-1 rounded-md border border-[#fde68a]/85 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_100%)] px-3 font-display text-sm font-black tracking-wider text-[#090c10] uppercase cursor-pointer"
-                >
-                  <Play className="h-3 w-3 fill-current" />
-                  <span>{lang.enterArena}</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-stretch gap-1.5 overflow-x-auto pb-0.5">
-              {normalizedTab === 'armory' &&
-                WEAPON_LIST.map((w) => {
-                  const active = w.id === weaponId;
-                  const m = weaponMastery[w.id] || { kills: 0, headshots: 0 };
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      data-testid={`weapon-card-${w.id}`}
-                      onClick={() => {
-                        onArmoryInspectModeChange('weapon');
-                        onWeaponChange(w.id);
-                      }}
-                      className={`flex w-36 sm:w-42 shrink-0 flex-col justify-between rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#fde68a] bg-[linear-gradient(135deg,rgba(245,176,39,0.22)_0%,rgba(14,20,34,0.88)_100%)] text-white'
-                          : 'border-white/14 bg-black/45 text-slate-200 hover:border-white/35 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-display text-base font-extrabold tracking-wider uppercase leading-none">
-                          {w.name}
-                        </span>
-                        {active && (
-                          <span className="rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                            SET
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[8px] text-slate-300/80 uppercase">
-                        <span>DMG {w.damage} · {w.magSize}R</span>
-                        <span className="text-amber-200">{m.kills}K</span>
-                      </div>
-                    </button>
-                  );
-                })}
-
-              {normalizedTab === 'vault' &&
-                OPERATOR_LIST.map((op) => {
-                  const active = op.id === operatorId;
-                  return (
-                    <button
-                      key={op.id}
-                      type="button"
-                      data-testid={`operator-card-${op.id}`}
-                      onClick={() => onOperatorChange(op.id)}
-                      className={`flex w-36 sm:w-42 shrink-0 flex-col justify-between rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#fde68a] bg-[linear-gradient(135deg,rgba(245,176,39,0.22)_0%,rgba(14,20,34,0.88)_100%)] text-white'
-                          : 'border-white/14 bg-black/45 text-slate-200 hover:border-white/35 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: op.visual.accentGlowHex }} />
-                          <span className="truncate font-display text-base font-extrabold tracking-wider uppercase leading-none">
-                            {op.firstName}
-                          </span>
-                        </div>
-                        {active && (
-                          <span className="rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                            SET
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 truncate font-mono text-[8px] text-slate-300/80 uppercase">{op.role}</div>
-                    </button>
-                  );
-                })}
-
-              {normalizedTab === 'garage' &&
-                VEHICLE_LIST.map((v) => {
-                  const active = v.id === vehicleId;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      data-testid={`vehicle-card-${v.id}`}
-                      onClick={() => onVehicleChange(v.id)}
-                      className={`flex w-40 sm:w-46 shrink-0 flex-col justify-between rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#fde68a] bg-[linear-gradient(135deg,rgba(245,176,39,0.22)_0%,rgba(14,20,34,0.88)_100%)] text-white'
-                          : 'border-white/14 bg-black/45 text-slate-200 hover:border-white/35 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {v.kind === 'bike' ? (
-                            <Bike className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                          ) : (
-                            <Car className="h-3.5 w-3.5 shrink-0 text-cyan-300" />
-                          )}
-                          <span className="truncate font-display text-base font-extrabold tracking-wider uppercase leading-none">
-                            {v.name}
-                          </span>
-                        </div>
-                        {active && (
-                          <span className="rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                            SET
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[8px] text-slate-300/80 uppercase">
-                        <span>{Math.round(v.maxSpeed * 3.6)} KM/H</span>
-                        <span className="text-amber-200">ARM {v.armor}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-
-              {normalizedTab === 'backpacks' &&
-                BACKPACK_LIST.map((bp) => {
-                  const active = bp.id === backpackId;
-                  return (
-                    <button
-                      key={bp.id}
-                      type="button"
-                      data-testid={`backpack-card-${bp.id}`}
-                      onClick={() => onBackpackChange(bp.id)}
-                      className={`flex w-40 sm:w-46 shrink-0 flex-col justify-between rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#fde68a] bg-[linear-gradient(135deg,rgba(245,176,39,0.22)_0%,rgba(14,20,34,0.88)_100%)] text-white'
-                          : 'border-white/14 bg-black/45 text-slate-200 hover:border-white/35 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Backpack className="h-3.5 w-3.5 shrink-0" style={{ color: bp.accentHex }} />
-                          <span className="truncate font-display text-base font-extrabold tracking-wider uppercase leading-none">
-                            {bp.name}
-                          </span>
-                        </div>
-                        {active && (
-                          <span className="rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                            SET
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[8px] text-slate-300/80 uppercase">
-                        <span className="truncate">{bp.tier}</span>
-                        <span className="shrink-0 text-cyan-200">{bp.capacityLabel}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-
-              {normalizedTab === 'pets' &&
-                filteredPets.map((pet) => {
-                  const active = pet.id === petId;
-                  return (
-                    <button
-                      key={pet.id}
-                      type="button"
-                      data-testid={`pet-card-${pet.id}`}
-                      onClick={() => onPetChange(pet.id)}
-                      className={`flex w-36 sm:w-42 shrink-0 flex-col justify-between rounded-lg border px-2.5 py-1.5 text-left transition cursor-pointer ${
-                        active
-                          ? 'border-[#fde68a] bg-[linear-gradient(135deg,rgba(245,176,39,0.22)_0%,rgba(14,20,34,0.88)_100%)] text-white'
-                          : 'border-white/14 bg-black/45 text-slate-200 hover:border-white/35 hover:bg-white/10'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <PawPrint className="h-3.5 w-3.5 shrink-0" style={{ color: pet.accentHex }} />
-                          <span className="truncate font-display text-base font-extrabold tracking-wider uppercase leading-none">
-                            {pet.name}
-                          </span>
-                        </div>
-                        {active && (
-                          <span className="rounded bg-[#f5b027] px-1 py-0.5 font-mono text-[7px] font-black text-black uppercase">
-                            SET
-                          </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[8px] text-slate-300/80 uppercase">
-                        <span className="truncate">{pet.species}</span>
-                        <span className="shrink-0 text-cyan-200">{pet.sizeLabel}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-            </div>
-
-            <nav
-              aria-label="Selection Categories"
-              data-testid="slim-bottom-tab-line"
-              className="flex items-center justify-between gap-1 overflow-x-auto border-t border-white/12 pt-1.5"
-            >
-              {slimBottomTabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = normalizedTab === tab.id;
-                return (
+              {onZoomShowcase && (
+                <>
                   <button
-                    key={tab.id}
                     type="button"
-                    data-testid={tab.testId}
-                    onClick={() => {
-                      setShowCustomizeStrip(false);
-                      onTabChange(tab.id);
-                    }}
-                    className={`flex flex-1 shrink-0 items-center justify-center gap-1 rounded-md border px-2 py-1 font-mono text-[8px] sm:text-[9px] font-bold tracking-[0.1em] uppercase transition cursor-pointer ${
-                      active
-                        ? 'border-[#fde68a]/80 bg-[#f5b027]/22 text-[#fef3c7]'
-                        : 'border-transparent text-slate-300/80 hover:bg-white/10 hover:text-white'
-                    }`}
+                    data-testid="showcase-zoom-in-btn"
+                    onClick={() => onZoomShowcase(-0.14)}
+                    title="Zoom In"
+                    aria-label="Zoom In"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/45 text-slate-200 hover:border-cyan-300 hover:text-white cursor-pointer"
                   >
-                    <Icon className={`h-3 w-3 shrink-0 ${active ? 'text-[#fde68a]' : 'text-slate-400'}`} />
-                    <span className="whitespace-nowrap">{tab.label}</span>
+                    <ZoomIn className="h-3.5 w-3.5" />
                   </button>
-                );
-              })}
-            </nav>
-          </section>
+                  <button
+                    type="button"
+                    data-testid="showcase-zoom-out-btn"
+                    onClick={() => onZoomShowcase(0.14)}
+                    title="Zoom Out"
+                    aria-label="Zoom Out"
+                    className="flex h-8 w-8 items-center justify-center rounded-md border border-white/18 bg-black/45 text-slate-200 hover:border-cyan-300 hover:text-white cursor-pointer"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={onToggleShowcaseAutoRotate}
+                data-testid="showcase-autorotate-btn"
+                title="Auto Spin"
+                className={`flex h-8 w-8 items-center justify-center rounded-md border transition cursor-pointer ${
+                  showcaseAutoRotate
+                    ? 'border-cyan-300 bg-cyan-400/25 text-cyan-100'
+                    : 'border-white/18 bg-black/45 text-slate-200 hover:border-white/40'
+                }`}
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${showcaseAutoRotate ? 'animate-spin' : ''}`} />
+              </button>
+
+              <button
+                type="button"
+                onClick={onResetShowcaseView}
+                title="Reset View"
+                className="hidden sm:flex h-8 items-center rounded-md border border-white/18 bg-black/45 px-2 font-mono text-[8px] font-bold text-slate-200 uppercase hover:border-white/40 cursor-pointer"
+              >
+                RESET
+              </button>
+
+              <button
+                type="button"
+                data-testid="bottom-bar-play-btn"
+                onClick={onEnterArena}
+                className="flex h-8 items-center gap-1 rounded-md border border-[#fde68a]/85 bg-[linear-gradient(135deg,#f8d16a_0%,#e29922_100%)] px-3.5 font-display text-sm font-black tracking-wider text-[#090c10] uppercase cursor-pointer"
+              >
+                <Play className="h-3 w-3 fill-current" />
+                <span>{lang.enterArena}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -2648,7 +2635,7 @@ export function MainMenuHub({
             aria-modal="true"
             aria-label="Operative Profile and Settings"
             data-testid="profile-settings-modal"
-            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4 backdrop-blur-sm"
+            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 sm:p-4"
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -3356,6 +3343,187 @@ export function MainMenuHub({
                   )}
                 </div>
               )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {/* COMPACT ZERO-BLUR STORE / CART MODAL */}
+      <AnimatePresence>
+        {showCartStore && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Tactical Supply Store"
+            data-testid="store-cart-modal"
+            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 12 }}
+              className={`${OBSIDIAN_PANEL} max-h-[84vh] w-full max-w-xl flex flex-col overflow-hidden p-4 space-y-3`}
+            >
+              <div className="flex items-center justify-between border-b border-white/14 pb-2.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#fde68a]/50 bg-[#f5b027]/18 text-[#fde68a]">
+                    <ShoppingCart className="h-4.5 w-4.5" />
+                  </div>
+                  <div>
+                    <div className="font-mono text-[8px] tracking-[0.2em] text-[#fde68a] uppercase">
+                      ARMORY SUPPLY
+                    </div>
+                    <h2 className="font-display text-2xl font-black tracking-wider text-white uppercase leading-none">
+                      TACTICAL STORE
+                    </h2>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1 rounded-lg border border-[#fde68a]/40 bg-black/45 px-2.5 py-1 font-mono text-[10px] font-bold text-[#fef3c7]">
+                    <Coins className="h-3.5 w-3.5 text-[#fde68a]" />
+                    <span>{profile.credits.toLocaleString()}</span>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="close-cart-store-btn"
+                    onClick={() => setShowCartStore(false)}
+                    aria-label="Close Store"
+                    className="rounded-lg border border-white/18 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1 rounded-lg border border-white/12 bg-black/45 p-1">
+                {(
+                  [
+                    { id: 'skins', label: 'SKINS' },
+                    { id: 'weapons', label: 'GUNS' },
+                    { id: 'pets', label: 'PETS' },
+                    { id: 'vehicles', label: 'RIDES' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setStoreCategory(cat.id)}
+                    className={`rounded-md py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer ${
+                      storeCategory === cat.id ? 'bg-[#f5b027] text-black' : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+
+              {storeNotice && (
+                <div className="rounded-lg border border-emerald-300/50 bg-emerald-500/18 px-3 py-1.5 font-mono text-[10px] font-bold text-emerald-100 uppercase">
+                  {storeNotice}
+                </div>
+              )}
+
+              <div className="flex-1 overflow-y-auto grid grid-cols-2 gap-2 pr-0.5">
+                {storeCategory === 'skins' &&
+                  OPERATOR_SKIN_LIST.map((sk) => {
+                    const equipped = sk.id === operatorSkinId;
+                    return (
+                      <button
+                        key={sk.id}
+                        type="button"
+                        onClick={() => handleStorePurchaseOrEquip(sk.name, equipped ? 0 : 0, () => onOperatorSkinChange(sk.id))}
+                        className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          equipped ? 'border-[#fde68a] bg-[#f5b027]/16' : 'border-white/14 bg-black/45 hover:border-white/35'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="h-3 w-3 rounded-full border border-white/40" style={{ backgroundColor: sk.accentHex || '#f5b027' }} />
+                          <span className="font-mono text-[8px] font-bold uppercase text-amber-200">
+                            {equipped ? 'EQUIPPED' : 'EQUIP'}
+                          </span>
+                        </div>
+                        <div className="font-display text-sm font-extrabold text-white uppercase leading-tight">{sk.name}</div>
+                      </button>
+                    );
+                  })}
+
+                {storeCategory === 'weapons' &&
+                  WEAPON_SKIN_LIST.map((ws) => {
+                    const equipped = ws.id === weaponSkinId;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        onClick={() => handleStorePurchaseOrEquip(ws.name, 0, () => onWeaponSkinChange(ws.id))}
+                        className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          equipped ? 'border-[#fde68a] bg-[#f5b027]/16' : 'border-white/14 bg-black/45 hover:border-white/35'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <Crosshair className="h-3.5 w-3.5 text-cyan-300" />
+                          <span className="font-mono text-[8px] font-bold uppercase text-amber-200">
+                            {equipped ? 'EQUIPPED' : 'EQUIP'}
+                          </span>
+                        </div>
+                        <div className="font-display text-sm font-extrabold text-white uppercase leading-tight">{ws.name}</div>
+                      </button>
+                    );
+                  })}
+
+                {storeCategory === 'pets' &&
+                  PET_LIST.filter((pt) => pt.id !== 'none').map((pt) => {
+                    const equipped = pt.id === petId;
+                    return (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => handleStorePurchaseOrEquip(pt.name, 0, () => onPetChange(pt.id))}
+                        className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          equipped ? 'border-[#fde68a] bg-[#f5b027]/16' : 'border-white/14 bg-black/45 hover:border-white/35'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <PawPrint className="h-3.5 w-3.5" style={{ color: pt.accentHex }} />
+                          <span className="font-mono text-[8px] font-bold uppercase text-amber-200">
+                            {equipped ? 'EQUIPPED' : 'EQUIP'}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-display text-sm font-extrabold text-white uppercase leading-tight">{pt.name}</div>
+                          <div className="font-mono text-[7.5px] text-slate-300 uppercase">{pt.species}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                {storeCategory === 'vehicles' &&
+                  VEHICLE_LIST.map((vh) => {
+                    const equipped = vh.id === vehicleId;
+                    return (
+                      <button
+                        key={vh.id}
+                        type="button"
+                        onClick={() => handleStorePurchaseOrEquip(vh.name, 0, () => onVehicleChange(vh.id))}
+                        className={`flex flex-col justify-between gap-2 rounded-xl border p-2.5 text-left transition cursor-pointer ${
+                          equipped ? 'border-[#fde68a] bg-[#f5b027]/16' : 'border-white/14 bg-black/45 hover:border-white/35'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          {vh.kind === 'bike' ? <Bike className="h-3.5 w-3.5 text-cyan-300" /> : <Car className="h-3.5 w-3.5 text-amber-300" />}
+                          <span className="font-mono text-[8px] font-bold uppercase text-amber-200">
+                            {equipped ? 'EQUIPPED' : 'EQUIP'}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-display text-sm font-extrabold text-white uppercase leading-tight">{vh.name}</div>
+                          <div className="font-mono text-[7.5px] text-slate-300 uppercase">{Math.round(vh.maxSpeed * 3.6)} KM/H</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
             </motion.div>
           </motion.div>
         )}
