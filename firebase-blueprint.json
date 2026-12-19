@@ -1,0 +1,139 @@
+{
+  "entities": {
+    "PlayerPublicProfile": {
+      "title": "PlayerPublicProfile",
+      "description": "Public tactical operator profile, active loadout, stats, and online presence synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "callsign": { "type": "string" },
+        "callsignLower": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "tagline": { "type": "string" },
+        "operatorId": { "type": "string" },
+        "operatorSkinId": { "type": "string" },
+        "weaponId": { "type": "string" },
+        "weaponSkinId": { "type": "string" },
+        "backpackId": { "type": "string" },
+        "petId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "vehicleSkinId": { "type": "string" },
+        "mapThemeId": { "type": "string" },
+        "implantId": { "type": "string" },
+        "visorTintId": { "type": "string" },
+        "level": { "type": "number" },
+        "xp": { "type": "number" },
+        "credits": { "type": "number" },
+        "wins": { "type": "number" },
+        "kills": { "type": "number" },
+        "headshots": { "type": "number" },
+        "matchesPlayed": { "type": "number" },
+        "online": { "type": "boolean" },
+        "activeRoomCode": { "type": "string" },
+        "lastActiveAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "callsign", "callsignLower", "level", "xp", "kills", "wins"]
+    },
+    "PlayerPrivateAccount": {
+      "title": "PlayerPrivateAccount",
+      "description": "Owner-only private account data including email, settings, and HUD preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "settingsJson": { "type": "string" },
+        "hudLayoutJson": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Immutable match summary recorded after each tactical deployment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "callsign": { "type": "string" },
+        "mode": { "type": "string" },
+        "mapThemeId": { "type": "string" },
+        "operatorId": { "type": "string" },
+        "weaponId": { "type": "string" },
+        "outcome": { "type": "string" },
+        "kills": { "type": "number" },
+        "headshots": { "type": "number" },
+        "damageDealt": { "type": "number" },
+        "durationSec": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "mode", "mapThemeId", "outcome", "kills"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Directed friend request between two authenticated players.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromCallsign": { "type": "string" },
+        "toUid": { "type": "string" },
+        "toCallsign": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["fromUid", "toUid", "status"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Mutual friendship edge indexed by deterministic sorted uid pair.",
+      "type": "object",
+      "properties": {
+        "uids": { "type": "array", "items": { "type": "string" } },
+        "callsigns": { "type": "object" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uids"]
+    },
+    "SquadInvite": {
+      "title": "SquadInvite",
+      "description": "Real-time squad room invitation between players.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromCallsign": { "type": "string" },
+        "toUid": { "type": "string" },
+        "roomCode": { "type": "string" },
+        "mode": { "type": "string" },
+        "mapThemeId": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["fromUid", "toUid", "roomCode", "mode", "status"]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPublicProfile" },
+      "description": "Public operator stats, active loadout, and online presence (owner write, public read for leaderboard)."
+    },
+    "/playerPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerPrivateAccount" },
+      "description": "Private owner-only account preferences and email."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MatchRecord" },
+      "description": "Authenticated player match history records."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Pending/accepted/declined friend requests readable and writable only by sender or recipient."
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Confirmed friendships accessible only to the two participating users."
+    },
+    "/squadInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/SquadInvite" },
+      "description": "Real-time squad room invites visible only to sender and recipient."
+    }
+  }
+}

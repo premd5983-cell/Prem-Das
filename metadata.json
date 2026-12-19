@@ -1,0 +1,6 @@
+{
+  "name": "IRON REIGN",
+  "description": "Cinematic photorealistic 3D fighting game with physically based materials, rain-drenched industrial arenas, biomechanical combat, and procedural acoustics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
