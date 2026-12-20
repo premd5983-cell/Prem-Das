@@ -386,7 +386,7 @@ export class OpenWorldSceneRenderer {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.2;
-    this.renderer.setClearColor('#131b2b', 1);
+    this.renderer.setClearColor('#c4ddf4', 1);
     this.renderer.shadowMap.enabled = this.activeProfile.shadowsEnabled;
     if (this.activeProfile.shadowsEnabled) {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -2494,9 +2494,9 @@ export class OpenWorldSceneRenderer {
         );
       } else if (ev.type === 'gunshot') {
         // Pooled short-duration dynamic muzzle-flash PointLight (zero extra lights)
-        const isHeavy = ev.weaponId === 'm24' || ev.weaponId === 'm870';
+        const isHeavy = ev.weaponId === 'm24' || ev.weaponId === 'awm' || ev.weaponId === 'm870';
         const isSuppressed = ev.weaponId === 'mp5sd';
-        const peak = (isHeavy ? 32 : isSuppressed ? 14 : 28) * Math.min(1.4, ev.intensity);
+        const peak = (isHeavy ? (ev.weaponId === 'awm' ? 38 : 32) : isSuppressed ? 14 : 28) * Math.min(1.4, ev.intensity);
         this.muzzleFlashLight.position.set(ev.x, ev.y, ev.z);
         this.muzzleFlashLight.intensity = peak;
         this.muzzleFlashPeak = peak;
@@ -3085,14 +3085,9 @@ export class OpenWorldSceneRenderer {
 
     if (isUniversePreview !== this.previewUniverseActive) {
       this.previewUniverseActive = isUniversePreview;
-      if (isUniversePreview) {
-        this.scene.background = new THREE.Color('#060b16');
-        this.scene.fog = new THREE.FogExp2('#060b16', 0.018);
-      } else {
-        const profile = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
-        this.scene.background = new THREE.Color(profile.fogColor);
-        this.scene.fog = new THREE.FogExp2(profile.fogColor, profile.fogDensity);
-      }
+      const profile = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
+      this.scene.background = new THREE.Color(isUniversePreview ? profile.skyMid : profile.fogColor);
+      this.scene.fog = new THREE.FogExp2(profile.fogColor, isUniversePreview ? 0.008 : profile.fogDensity);
     }
 
     this.setShowcaseStudioMode(true, timeSec);

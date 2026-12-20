@@ -26,7 +26,7 @@ export function MatchBackdrop({ imageSrc, hidden }: MatchBackdropProps) {
         referrerPolicy="no-referrer"
         className="object-cover object-center"
       />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(8,12,20,0.2)_0%,rgba(6,10,18,0.8)_100%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.0)_0%,rgba(22,46,78,0.28)_100%)]" />
     </div>
   );
 }

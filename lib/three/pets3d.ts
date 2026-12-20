@@ -13,18 +13,34 @@ type CoatKind =
   | 'lion_fur'
   | 'chick_feather'
   | 'viper_scales'
+  | 'cobra_hood_back'
+  | 'cobra_hood_front'
   | 'eagle_feather'
+  | 'eagle_flight_feather'
   | 'kappa_shell'
   | 'kappa_skin'
-  | 'morpho_wing';
+  | 'morpho_wing'
+  | 'morpho_wing_under';
 
 function createPetCoatTexture(kind: CoatKind): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
+  const isHiRes =
+    kind === 'viper_scales' ||
+    kind === 'cobra_hood_back' ||
+    kind === 'cobra_hood_front' ||
+    kind === 'eagle_feather' ||
+    kind === 'eagle_flight_feather' ||
+    kind === 'morpho_wing' ||
+    kind === 'morpho_wing_under';
+  const sizeW = kind === 'eagle_flight_feather' ? 256 : isHiRes ? 512 : 256;
+  const sizeH = isHiRes ? 512 : 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = sizeW;
+  c.height = sizeH;
   const ctx = c.getContext('2d');
   if (!ctx) return null;
+
+  let clampToEdge = false;
 
   if (kind === 'scales') {
     ctx.fillStyle = '#243c36';
@@ -76,51 +92,287 @@ function createPetCoatTexture(kind: CoatKind): THREE.CanvasTexture | null {
       }
     }
   } else if (kind === 'viper_scales') {
-    ctx.fillStyle = '#184a2d';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let row = 0; row < 16; row++) {
-      for (let col = 0; col < 12; col++) {
-        const cx = col * 22 + (row % 2) * 11;
-        const cy = row * 16;
-        ctx.fillStyle = (row + col) % 2 === 0 ? '#247a46' : '#113821';
+    // 512x512 King Cobra dorsal overlapping olive-bronze scales with warm amber chevrons
+    const bg = ctx.createLinearGradient(0, 0, 0, 512);
+    bg.addColorStop(0, '#2c2618');
+    bg.addColorStop(0.5, '#3d3420');
+    bg.addColorStop(1, '#262115');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle creamy-olive King Cobra dorsal crossbands
+    for (let b = 0; b < 8; b++) {
+      const by = b * 64 + 14;
+      const bandGrad = ctx.createLinearGradient(0, by - 12, 0, by + 18);
+      bandGrad.addColorStop(0, 'rgba(196, 168, 102, 0)');
+      bandGrad.addColorStop(0.5, 'rgba(198, 174, 108, 0.28)');
+      bandGrad.addColorStop(1, 'rgba(196, 168, 102, 0)');
+      ctx.fillStyle = bandGrad;
+      ctx.fillRect(0, by - 12, 512, 30);
+    }
+
+    // Crisp overlapping rounded-diamond cobra scales with central keel & sheen
+    const stepX = 28;
+    const stepY = 22;
+    for (let row = -1; row < 25; row++) {
+      for (let col = -1; col < 20; col++) {
+        const cx = col * stepX + (row % 2) * (stepX * 0.5);
+        const cy = row * stepY;
+        const shade = ((row * 7 + col * 13) & 3);
+        const sg = ctx.createRadialGradient(cx - 2, cy - 3, 1.5, cx, cy, 16);
+        if (shade === 0) {
+          sg.addColorStop(0, '#78673e');
+          sg.addColorStop(0.65, '#4b4026');
+          sg.addColorStop(1, '#211c11');
+        } else if (shade === 1) {
+          sg.addColorStop(0, '#6a5b35');
+          sg.addColorStop(0.65, '#40361f');
+          sg.addColorStop(1, '#1c170d');
+        } else {
+          sg.addColorStop(0, '#5a4e2f');
+          sg.addColorStop(0.65, '#352c1a');
+          sg.addColorStop(1, '#17130b');
+        }
+        ctx.fillStyle = sg;
         ctx.beginPath();
-        ctx.moveTo(cx, cy - 8);
-        ctx.lineTo(cx + 10, cy);
-        ctx.lineTo(cx, cy + 8);
-        ctx.lineTo(cx - 10, cy);
+        ctx.moveTo(cx, cy - 13);
+        ctx.quadraticCurveTo(cx + 14, cy - 2, cx, cy + 14);
+        ctx.quadraticCurveTo(cx - 14, cy - 2, cx, cy - 13);
         ctx.closePath();
         ctx.fill();
-        if ((row + col) % 4 === 0) {
-          ctx.fillStyle = 'rgba(163, 230, 53, 0.36)';
-          ctx.beginPath();
-          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.strokeStyle = 'rgba(6, 26, 16, 0.55)';
-        ctx.lineWidth = 1;
+
+        ctx.strokeStyle = 'rgba(18, 14, 8, 0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Subtle golden-tan rim highlight on scale top edge
+        ctx.strokeStyle = 'rgba(214, 186, 120, 0.28)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy + 1);
+        ctx.quadraticCurveTo(cx, cy - 9, cx + 8, cy + 1);
         ctx.stroke();
       }
+    }
+  } else if (kind === 'cobra_hood_back') {
+    clampToEdge = true;
+    // Iconic Indian Spectacled Cobra dorsal hood with bold twin ocelli spectacle markings
+    const bg = ctx.createRadialGradient(256, 220, 40, 256, 256, 300);
+    bg.addColorStop(0, '#6d5832');
+    bg.addColorStop(0.45, '#4b3b22');
+    bg.addColorStop(0.82, '#2d2314');
+    bg.addColorStop(1, '#19130b');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Fine underlying scale grain
+    for (let row = 0; row < 28; row++) {
+      for (let col = 0; col < 28; col++) {
+        const cx = col * 20 + (row % 2) * 10;
+        const cy = row * 19;
+        ctx.strokeStyle = 'rgba(210, 178, 110, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+      }
+    }
+
+    // Dark velvet outer rim shading
+    const vignette = ctx.createRadialGradient(256, 256, 160, 256, 256, 275);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(14,10,6,0.58)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Iconic U-shaped cream & obsidian spectacle bridge linking left + right hood ocelli
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#140f08';
+    ctx.lineWidth = 42;
+    ctx.beginPath();
+    ctx.moveTo(126, 200);
+    ctx.bezierCurveTo(132, 340, 380, 340, 386, 200);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#efe0b4';
+    ctx.lineWidth = 24;
+    ctx.beginPath();
+    ctx.moveTo(126, 200);
+    ctx.bezierCurveTo(132, 340, 380, 340, 386, 200);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#241a0d';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(126, 200);
+    ctx.bezierCurveTo(132, 340, 380, 340, 386, 200);
+    ctx.stroke();
+
+    // Twin dramatic spectacle eye-spots
+    for (const cx of [126, 386]) {
+      ctx.fillStyle = '#120d07';
+      ctx.beginPath();
+      ctx.ellipse(cx, 198, 62, 56, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f3e5bc';
+      ctx.beginPath();
+      ctx.ellipse(cx, 198, 48, 42, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#150f08';
+      ctx.beginPath();
+      ctx.ellipse(cx, 198, 28, 25, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#6f4e25';
+      ctx.beginPath();
+      ctx.ellipse(cx, 198, 12, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (kind === 'cobra_hood_front') {
+    clampToEdge = true;
+    // Authentic cream/ivory ventral Cobra hood throat with dark horizontal inter-band shadows
+    const grad = ctx.createLinearGradient(0, 0, 512, 0);
+    grad.addColorStop(0, '#5a492b');
+    grad.addColorStop(0.18, '#cbb582');
+    grad.addColorStop(0.5, '#f0e0b6');
+    grad.addColorStop(0.82, '#cbb582');
+    grad.addColorStop(1, '#5a492b');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Curved ventral neck scale plates
+    for (let y = 18; y < 512; y += 26) {
+      const darkBand = y >= 195 && y <= 290 ? 0.55 : y > 320 && y < 385 ? 0.34 : 0.14;
+      ctx.fillStyle = `rgba(38, 28, 16, ${darkBand})`;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.quadraticCurveTo(256, y + 18, 512, y);
+      ctx.lineTo(512, y + 12);
+      ctx.quadraticCurveTo(256, y + 30, 0, y + 12);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(72, 54, 30, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(24, y + 2);
+      ctx.quadraticCurveTo(256, y + 20, 488, y + 2);
+      ctx.stroke();
+    }
+    // Signature twin dark ventral throat spots
+    for (const cx of [140, 372]) {
+      const spot = ctx.createRadialGradient(cx, 232, 8, cx, 232, 50);
+      spot.addColorStop(0, 'rgba(22, 16, 10, 0.85)');
+      spot.addColorStop(0.65, 'rgba(34, 24, 14, 0.55)');
+      spot.addColorStop(1, 'rgba(34, 24, 14, 0)');
+      ctx.fillStyle = spot;
+      ctx.beginPath();
+      ctx.ellipse(cx, 232, 52, 36, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
   } else if (kind === 'eagle_feather') {
-    const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#5c3c22');
-    grad.addColorStop(0.6, '#412817');
-    grad.addColorStop(1, '#26170d');
+    // 512x512 layered Golden Eagle plumage (dark sepia rachis, barb streaks, warm bronze-gold lacing)
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#6a4626');
+    grad.addColorStop(0.5, '#462d18');
+    grad.addColorStop(1, '#2a1a0e');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
-    for (let row = 0; row < 18; row++) {
-      for (let col = 0; col < 12; col++) {
-        const cx = col * 22 + (row % 2) * 11;
-        const cy = row * 15;
-        ctx.fillStyle = row < 5 ? 'rgba(218, 174, 86, 0.25)' : 'rgba(122, 82, 46, 0.28)';
+    ctx.fillRect(0, 0, 512, 512);
+
+    const fW = 64;
+    const fH = 66;
+    for (let row = -1; row < 10; row++) {
+      for (let col = -1; col < 10; col++) {
+        const cx = col * fW + (row % 2) * (fW * 0.5);
+        const cy = row * fH * 0.78;
+        const isGolden = (row + col) % 5 === 0 || row < 2;
+        const fg = ctx.createLinearGradient(cx, cy - 34, cx, cy + 36);
+        fg.addColorStop(0, '#28180c');
+        fg.addColorStop(0.55, isGolden ? '#7d5228' : '#4f331b');
+        fg.addColorStop(0.88, isGolden ? '#d49d43' : '#855930');
+        fg.addColorStop(1, isGolden ? '#e9bf6a' : '#a87643');
+        ctx.fillStyle = fg;
         ctx.beginPath();
-        ctx.ellipse(cx, cy, 10, 14, 0, 0, Math.PI * 2);
+        ctx.moveTo(cx, cy - 34);
+        ctx.bezierCurveTo(cx + 34, cy - 10, cx + 28, cy + 28, cx, cy + 38);
+        ctx.bezierCurveTo(cx - 28, cy + 28, cx - 34, cy - 10, cx, cy - 34);
+        ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = 'rgba(24, 14, 8, 0.45)';
-        ctx.lineWidth = 1;
+
+        // Fine dark outline
+        ctx.strokeStyle = 'rgba(16, 10, 5, 0.65)';
+        ctx.lineWidth = 1.6;
         ctx.stroke();
+
+        // Central rachis shaft
+        ctx.strokeStyle = 'rgba(218, 178, 108, 0.34)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 30);
+        ctx.lineTo(cx, cy + 33);
+        ctx.stroke();
+
+        // Delicate radiating barb lines
+        ctx.strokeStyle = 'rgba(24, 14, 7, 0.32)';
+        ctx.lineWidth = 0.8;
+        for (let b = -22; b < 24; b += 7) {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + b);
+          ctx.lineTo(cx - 20, cy + b + 8);
+          ctx.moveTo(cx, cy + b);
+          ctx.lineTo(cx + 20, cy + b + 8);
+          ctx.stroke();
+        }
       }
     }
+  } else if (kind === 'eagle_flight_feather') {
+    clampToEdge = true;
+    // Individual 256x512 Golden Eagle flight feather vane with quill, barbs, and subtle basal barring
+    const grad = ctx.createLinearGradient(0, 0, 0, 512);
+    grad.addColorStop(0, '#8d653d');
+    grad.addColorStop(0.28, '#543820');
+    grad.addColorStop(0.68, '#2f1f12');
+    grad.addColorStop(1, '#18100a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 512);
+
+    // Subtle cream-taupe basal mottling / barring typical of adult & subadult golden eagles
+    for (let y = 26; y < 290; y += 34) {
+      ctx.fillStyle = `rgba(196, 158, 106, ${0.22 - y * 0.0005})`;
+      ctx.beginPath();
+      ctx.ellipse(90, y, 64, 11, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(168, y + 6, 58, 10, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp fine barb lines angling upward from central quill
+    for (let y = 0; y < 512; y += 4) {
+      ctx.strokeStyle = y % 8 === 0 ? 'rgba(225, 190, 128, 0.14)' : 'rgba(10, 6, 3, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(128, y);
+      ctx.lineTo(0, y + 28);
+      ctx.moveTo(128, y);
+      ctx.lineTo(256, y + 26);
+      ctx.stroke();
+    }
+
+    // Pale ivory central rachis quill shaft tapering to tip
+    const qGrad = ctx.createLinearGradient(0, 0, 0, 512);
+    qGrad.addColorStop(0, '#e5d4ae');
+    qGrad.addColorStop(0.65, '#8a6b42');
+    qGrad.addColorStop(1, '#2f2014');
+    ctx.strokeStyle = qGrad;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(128, 0);
+    ctx.lineTo(128, 512);
+    ctx.stroke();
   } else if (kind === 'kappa_shell') {
     ctx.fillStyle = '#365432';
     ctx.fillRect(0, 0, 256, 256);
@@ -156,42 +408,195 @@ function createPetCoatTexture(kind: CoatKind): THREE.CanvasTexture | null {
       ctx.arc((i * 53) % 256, (i * 89) % 256, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
-  } else {
-    // Iridescent Morpho Butterfly Wing CanvasTexture
-    const grad = ctx.createLinearGradient(0, 0, 256, 256);
-    grad.addColorStop(0, '#0ea5e9');
-    grad.addColorStop(0.45, '#38bdf8');
-    grad.addColorStop(0.75, '#0284c7');
-    grad.addColorStop(1, '#091124');
+  } else if (kind === 'morpho_wing') {
+    clampToEdge = true;
+    // Ultra-clean 512x512 Blue Morpho dorsal wing — NO square strokeRect border!
+    // UV mapping: u=0 is wing root (body attachment), u=1 is scalloped outer wingtip edge.
+    const grad = ctx.createLinearGradient(0, 256, 512, 220);
+    grad.addColorStop(0.0, '#072a6b');
+    grad.addColorStop(0.14, '#0369a1');
+    grad.addColorStop(0.38, '#0ea5e9');
+    grad.addColorStop(0.62, '#38bdf8');
+    grad.addColorStop(0.76, '#0284c7');
+    grad.addColorStop(0.84, '#0c1322');
+    grad.addColorStop(1.0, '#080b14');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 256);
-    // Dark velvet outer wing border
-    ctx.strokeStyle = '#090d1a';
-    ctx.lineWidth = 34;
-    ctx.strokeRect(0, 0, 256, 256);
-    // Crisp black organic wing veins
-    ctx.strokeStyle = 'rgba(9, 13, 26, 0.72)';
-    ctx.lineWidth = 3.2;
-    for (let i = 0; i < 7; i++) {
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle iridescent cyan-electric shimmer waves radiating outward from wing root
+    for (let i = 0; i < 24; i++) {
+      const angle = ((i / 23) - 0.5) * 1.45;
+      const shimmer = ctx.createLinearGradient(0, 256, Math.cos(angle) * 440, 256 + Math.sin(angle) * 320);
+      shimmer.addColorStop(0, 'rgba(186, 230, 253, 0.0)');
+      shimmer.addColorStop(0.42, i % 2 === 0 ? 'rgba(125, 211, 252, 0.24)' : 'rgba(56, 189, 248, 0.14)');
+      shimmer.addColorStop(0.75, 'rgba(14, 165, 233, 0.06)');
+      shimmer.addColorStop(0.84, 'rgba(8, 12, 22, 0.0)');
+      ctx.strokeStyle = shimmer;
+      ctx.lineWidth = 10;
       ctx.beginPath();
-      ctx.moveTo(0, 128);
-      ctx.quadraticCurveTo(120, 30 + i * 32, 256, 12 + i * 40);
+      ctx.moveTo(0, 256);
+      ctx.quadraticCurveTo(185, 256 + Math.sin(angle) * 130, 428, 256 + Math.sin(angle) * 265);
       ctx.stroke();
     }
-    // Luminous pearlescent edge spots
-    ctx.fillStyle = '#e0f2fe';
-    for (let i = 0; i < 5; i++) {
+
+    // Smooth dark velvety outer wing margin (curves organically along the tip, never a square box!)
+    ctx.fillStyle = '#090d18';
+    ctx.beginPath();
+    ctx.moveTo(415, 0);
+    ctx.bezierCurveTo(395, 130, 425, 256, 402, 390);
+    ctx.bezierCurveTo(392, 450, 380, 488, 360, 512);
+    ctx.lineTo(512, 512);
+    ctx.lineTo(512, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Soft feathered indigo inner fade into the dark velvet outer margin
+    const edgeFade = ctx.createLinearGradient(340, 256, 435, 256);
+    edgeFade.addColorStop(0, 'rgba(9, 13, 24, 0)');
+    edgeFade.addColorStop(1, 'rgba(9, 13, 24, 0.94)');
+    ctx.fillStyle = edgeFade;
+    ctx.fillRect(340, 0, 100, 512);
+
+    // Delicate dark leading-edge costal band
+    const costalGrad = ctx.createLinearGradient(0, 0, 0, 56);
+    costalGrad.addColorStop(0, 'rgba(8, 12, 22, 0.92)');
+    costalGrad.addColorStop(0.65, 'rgba(8, 12, 22, 0.36)');
+    costalGrad.addColorStop(1, 'rgba(8, 12, 22, 0)');
+    ctx.fillStyle = costalGrad;
+    ctx.fillRect(0, 0, 512, 56);
+
+    // Crisp organic radiating chitinous wing veins (black & delicate)
+    ctx.strokeStyle = 'rgba(7, 15, 32, 0.72)';
+    ctx.lineCap = 'round';
+    const veinTargets = [54, 118, 186, 256, 328, 398, 462];
+    for (let i = 0; i < veinTargets.length; i++) {
+      const ty = veinTargets[i];
+      ctx.lineWidth = i === 0 || i === 1 ? 4.4 : 2.6;
       ctx.beginPath();
-      ctx.arc(238, 42 + i * 42, 4.5, 0, Math.PI * 2);
+      ctx.moveTo(0, 252 + (i - 3) * 8);
+      ctx.bezierCurveTo(130, 232 + (ty - 256) * 0.42, 290, 256 + (ty - 256) * 0.85, 505, ty);
+      ctx.stroke();
+    }
+    // Discal cross-vein cell
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(155, 198);
+    ctx.quadraticCurveTo(192, 246, 162, 302);
+    ctx.stroke();
+
+    // Luminous pearlescent white submarginal spots tucked gracefully inside the dark velvet rim
+    const spotPositions = [
+      [446, 78, 8.5],
+      [458, 148, 10.5],
+      [464, 222, 9.5],
+      [458, 296, 9.0],
+      [444, 370, 8.0],
+      [426, 442, 7.0],
+    ];
+    for (const [sx, sy, sr] of spotPositions) {
+      const sg = ctx.createRadialGradient(sx, sy, 1, sx, sy, sr * 1.4);
+      sg.addColorStop(0, '#f0f9ff');
+      sg.addColorStop(0.55, '#bae6fd');
+      sg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, sr * 1.1, sr * 0.78, 0.15, 0, Math.PI * 2);
       ctx.fill();
+    }
+  } else {
+    clampToEdge = true;
+    // Authentic bark-brown Morpho Butterfly underside with golden/black/white concentric ocelli eyespots!
+    const grad = ctx.createLinearGradient(0, 256, 512, 256);
+    grad.addColorStop(0.0, '#3a2214');
+    grad.addColorStop(0.32, '#5a3822');
+    grad.addColorStop(0.52, '#d6c6ac');
+    grad.addColorStop(0.62, '#4d2e1b');
+    grad.addColorStop(0.86, '#362014');
+    grad.addColorStop(1.0, '#1e120a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle scalloped pale cream waves along outer margin
+    ctx.strokeStyle = 'rgba(232, 214, 182, 0.55)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(432, 0);
+    for (let y = 0; y <= 512; y += 32) {
+      ctx.quadraticCurveTo(448, y + 16, 432, y + 32);
+    }
+    ctx.stroke();
+
+    // Signature Morpho eyespot ocelli (golden halo + obsidian pupil + ivory highlight)
+    for (const [ex, ey, er] of [
+      [332, 132, 34],
+      [348, 256, 42],
+      [322, 386, 36],
+    ]) {
+      ctx.fillStyle = '#d9b56a';
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#18100a';
+      ctx.beginPath();
+      ctx.arc(ex, ey, er * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#6f2e18';
+      ctx.beginPath();
+      ctx.arc(ex, ey, er * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(ex - er * 0.22, ey - er * 0.22, er * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft dark radiating veins
+    ctx.strokeStyle = 'rgba(22, 12, 6, 0.48)';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, 256);
+      ctx.quadraticCurveTo(180, 120 + i * 54, 512, 48 + i * 82);
+      ctx.stroke();
     }
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
+  if (clampToEdge) {
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+  } else {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+  }
+  tex.needsUpdate = true;
   return tex;
+}
+
+/**
+ * Remaps ShapeGeometry UVs cleanly into normalized [0..1] bounding-box space so
+ * CanvasTexture wing markings, eyespots, and cobra hood patterns fit edge-to-edge.
+ */
+function normalizeShapeUVs(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  if (!bb) return geo;
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  if (!pos || !uv) return geo;
+  const spanX = Math.max(0.0001, bb.max.x - bb.min.x);
+  const spanY = Math.max(0.0001, bb.max.y - bb.min.y);
+  for (let i = 0; i < pos.count; i++) {
+    const u = (pos.getX(i) - bb.min.x) / spanX;
+    const v = (pos.getY(i) - bb.min.y) / spanY;
+    uv.setXY(i, u, v);
+  }
+  uv.needsUpdate = true;
+  return geo;
 }
 
 function createDragonWingTexture(): THREE.CanvasTexture | null {
@@ -274,6 +679,7 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
   let wingLeftOuterPivot: THREE.Group | null = null;
   let wingRightOuterPivot: THREE.Group | null = null;
   let forkedTongue: THREE.Group | null = null;
+  let cobraHoodGroup: THREE.Group | null = null;
   const snakeSegments: THREE.Group[] = [];
   const legPivots: THREE.Group[] = [];
 
@@ -876,250 +1282,672 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }
     root.scale.setScalar(1.06);
   } else if (petId === 'snake') {
-    // 5. EMERALD VIPER — Articulated Undulating Coiled Serpent (~0.62m tall alert posture!)
-    const viperTex = trackTex(createPetCoatTexture('viper_scales'));
+    // 5. KING COBRA — Sculpted Hooded Spectacled Cobra (~0.66m alert rearing stance)
+    const cobraTex = trackTex(createPetCoatTexture('viper_scales'));
+    const hoodBackTex = trackTex(createPetCoatTexture('cobra_hood_back'));
+    const hoodFrontTex = trackTex(createPetCoatTexture('cobra_hood_front'));
+    if (cobraTex) cobraTex.repeat.set(1.4, 3.6);
+
     const scaleMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#4ad47e', map: viperTex, roughness: 0.28, metalness: 0.22 }),
+      new THREE.MeshStandardMaterial({
+        color: '#c9b88c',
+        map: cobraTex,
+        roughness: 0.34,
+        metalness: 0.16,
+      }),
+    );
+    const hoodBackMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#e5d4ae',
+        map: hoodBackTex,
+        roughness: 0.38,
+        metalness: 0.12,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const hoodFrontMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#f2e4c2',
+        map: hoodFrontTex,
+        roughness: 0.44,
+        metalness: 0.08,
+        side: THREE.DoubleSide,
+      }),
     );
     const bellyMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#c4d88c', roughness: 0.44, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: '#e5d3a2', roughness: 0.48, metalness: 0.06 }),
+    );
+    const fangMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.18, metalness: 0.12 }),
+    );
+    const mouthMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#45141a', roughness: 0.45, metalness: 0.05 }),
     );
     const tongueMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#7f1d1d', emissiveIntensity: 0.4, roughness: 0.3 }),
+      new THREE.MeshStandardMaterial({
+        color: '#dc2626',
+        emissive: '#7f1d1d',
+        emissiveIntensity: 0.42,
+        roughness: 0.28,
+      }),
     );
+    const slitMat = trackMat(new THREE.MeshBasicMaterial({ color: '#09090b' }));
 
-    // Sculpted coiled base resting naturally on the ground
-    const coil1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.185, 0.048, 12, 28)), scaleMat);
-    coil1.rotation.x = Math.PI / 2;
-    coil1.position.set(0, 0.048, 0);
-    bodyPivot.add(coil1);
+    // Continuous tapered coiled ground base using helical CatmullRomCurve3 (flush at y=0!)
+    const coilPoints: THREE.Vector3[] = [];
+    const totalPts = 42;
+    for (let i = 0; i <= totalPts; i++) {
+      const t = i / totalPts; // 0 = outer tail end, 1 = rising neck base
+      const angle = t * Math.PI * 3.15 + 0.35;
+      const radius = THREE.MathUtils.lerp(0.245, 0.055, Math.pow(t, 0.85));
+      const y = t < 0.62 ? 0.036 + t * 0.038 : 0.06 + (t - 0.62) * 0.25;
+      coilPoints.push(new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius));
+    }
+    const coilCurve = new THREE.CatmullRomCurve3(coilPoints);
+    const coilGeo = trackGeo(new THREE.TubeGeometry(coilCurve, 56, 0.036, 12, false));
+    // Smoothly taper tube radius from slim outer tail to muscular rearing trunk
+    const cPos = coilGeo.attributes.position;
+    const centerPt = new THREE.Vector3();
+    const vtx = new THREE.Vector3();
+    const radialSegs = 12;
+    const tubSegs = 56;
+    for (let s = 0; s <= tubSegs; s++) {
+      const u = s / tubSegs;
+      coilCurve.getPointAt(u, centerPt);
+      const scaleR = THREE.MathUtils.lerp(0.28, 1.18, Math.pow(u, 0.72));
+      for (let r = 0; r <= radialSegs; r++) {
+        const idx = s * (radialSegs + 1) + r;
+        vtx.fromBufferAttribute(cPos, idx).sub(centerPt).multiplyScalar(scaleR).add(centerPt);
+        // Flatten underside very slightly against ground plane for grounded weight
+        if (u < 0.68 && vtx.y < 0.004) vtx.y = 0.004;
+        cPos.setXYZ(idx, vtx.x, vtx.y, vtx.z);
+      }
+    }
+    coilGeo.computeVertexNormals();
+    const coilMesh = new THREE.Mesh(coilGeo, scaleMat);
+    bodyPivot.add(coilMesh);
 
-    const coil2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.128, 0.042, 10, 24)), scaleMat);
-    coil2.rotation.x = Math.PI / 2;
-    coil2.position.set(0, 0.115, 0);
-    bodyPivot.add(coil2);
-
-    // Rising articulated S-curve spine segments (undulate smoothly in update!)
+    // Rising articulated S-curve cobra spine with wide curved cream ventral scutes
+    const baseRisePos = coilCurve.getPointAt(1);
     let parentSeg: THREE.Group = bodyPivot;
-    const segRadii = [0.042, 0.038, 0.034, 0.031, 0.029, 0.028];
-    for (let i = 0; i < segRadii.length; i++) {
+    const segSpecs = [
+      { r: 0.042, h: 0.072, zOff: -0.014, xTilt: -0.22 },
+      { r: 0.040, h: 0.074, zOff: -0.008, xTilt: -0.14 },
+      { r: 0.039, h: 0.078, zOff: 0.004, xTilt: 0.08 },
+      { r: 0.038, h: 0.082, zOff: 0.016, xTilt: 0.16 },
+      { r: 0.036, h: 0.072, zOff: 0.016, xTilt: 0.10 },
+      { r: 0.032, h: 0.060, zOff: 0.012, xTilt: -0.04 },
+    ];
+    for (let i = 0; i < segSpecs.length; i++) {
+      const sp = segSpecs[i];
       const seg = new THREE.Group();
-      seg.position.set(0, i === 0 ? 0.13 : 0.068, i === 0 ? -0.02 : 0.015);
-      const mesh = new THREE.Mesh(
-        trackGeo(new THREE.CapsuleGeometry(segRadii[i], 0.056, 8, 12)),
+      if (i === 0) {
+        seg.position.set(baseRisePos.x * 0.45, Math.max(0.14, baseRisePos.y), baseRisePos.z * 0.45);
+      } else {
+        seg.position.set(0, sp.h * 0.78, sp.zOff);
+      }
+      seg.rotation.x = sp.xTilt;
+
+      const trunk = new THREE.Mesh(
+        trackGeo(new THREE.CapsuleGeometry(sp.r, sp.h * 0.72, 10, 14)),
         scaleMat,
       );
-      seg.add(mesh);
+      trunk.scale.set(1.06, 1.0, 0.88);
+      seg.add(trunk);
+
+      // Curved pale-cream ventral belly plate facing forward (+Z)
       const ventral = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(segRadii[i] * 1.1, 0.068, segRadii[i] * 0.55)),
+        trackGeo(new THREE.CylinderGeometry(sp.r * 0.96, sp.r * 0.99, sp.h * 1.15, 10, 1, false, -0.78, 1.56)),
         bellyMat,
       );
-      ventral.position.z = segRadii[i] * 0.72;
+      ventral.position.z = sp.r * 0.14;
       seg.add(ventral);
+
+      // Mount iconic flared Spectacled Cobra Hood on upper neck segment 3!
+      if (i === 3) {
+        cobraHoodGroup = new THREE.Group();
+        cobraHoodGroup.position.set(0, 0.025, -0.01);
+
+        const hoodShape = new THREE.Shape();
+        hoodShape.moveTo(0, -0.145);
+        hoodShape.bezierCurveTo(0.088, -0.115, 0.158, -0.025, 0.162, 0.055);
+        hoodShape.bezierCurveTo(0.164, 0.118, 0.106, 0.168, 0.0, 0.172);
+        hoodShape.bezierCurveTo(-0.106, 0.168, -0.164, 0.118, -0.162, 0.055);
+        hoodShape.bezierCurveTo(-0.158, -0.025, -0.088, -0.115, 0, -0.145);
+        hoodShape.closePath();
+
+        // Dorsal flared hood plate with crisp twin Spectacle markings on back (-Z)
+        const hoodBackGeo = normalizeShapeUVs(
+          trackGeo(
+            new THREE.ExtrudeGeometry(hoodShape, {
+              depth: 0.014,
+              bevelEnabled: true,
+              bevelThickness: 0.008,
+              bevelSize: 0.007,
+              bevelSegments: 2,
+              curveSegments: 16,
+            }),
+          ),
+        );
+        // Gently dish the hood forward around the cobra's throat for authentic 3D volume
+        const hbPos = hoodBackGeo.attributes.position;
+        for (let k = 0; k < hbPos.count; k++) {
+          const hx = hbPos.getX(k);
+          const hy = hbPos.getY(k);
+          const hz = hbPos.getZ(k);
+          const cupForward = (hx * hx) * 1.45 - Math.max(0, hy) * 0.08;
+          hbPos.setZ(k, hz + cupForward);
+        }
+        hoodBackGeo.computeVertexNormals();
+        const hoodBackMesh = new THREE.Mesh(hoodBackGeo, hoodBackMat);
+        hoodBackMesh.position.set(0, 0.01, -0.022);
+        cobraHoodGroup.add(hoodBackMesh);
+
+        // Cream/banded throat shield slightly proud on the front face (+Z)
+        const frontShape = new THREE.Shape();
+        frontShape.moveTo(0, -0.138);
+        frontShape.bezierCurveTo(0.082, -0.108, 0.148, -0.022, 0.152, 0.052);
+        frontShape.bezierCurveTo(0.154, 0.110, 0.098, 0.158, 0.0, 0.162);
+        frontShape.bezierCurveTo(-0.098, 0.158, -0.154, 0.110, -0.152, 0.052);
+        frontShape.bezierCurveTo(-0.148, -0.022, -0.082, -0.108, 0, -0.138);
+        frontShape.closePath();
+
+        const hoodFrontGeo = normalizeShapeUVs(trackGeo(new THREE.ShapeGeometry(frontShape, 18)));
+        const hfPos = hoodFrontGeo.attributes.position;
+        for (let k = 0; k < hfPos.count; k++) {
+          const hx = hfPos.getX(k);
+          const hy = hfPos.getY(k);
+          const cupForward = (hx * hx) * 1.45 - Math.max(0, hy) * 0.08;
+          hfPos.setZ(k, cupForward + 0.017);
+        }
+        hoodFrontGeo.computeVertexNormals();
+        const hoodFrontMesh = new THREE.Mesh(hoodFrontGeo, hoodFrontMat);
+        hoodFrontMesh.position.set(0, 0.01, -0.014);
+        cobraHoodGroup.add(hoodFrontMesh);
+
+        // Subtle flared lateral rib ridges giving organic muscular definition
+        for (const s of [-1, 1]) {
+          for (let r = 0; r < 3; r++) {
+            const rib = new THREE.Mesh(
+              trackGeo(new THREE.CapsuleGeometry(0.008, 0.095 - r * 0.012, 4, 6)),
+              scaleMat,
+            );
+            rib.position.set(s * (0.072 + r * 0.016), 0.022 + (r - 1) * 0.036, 0.004 + r * 0.003);
+            rib.rotation.z = s * (-1.12 + r * 0.28);
+            cobraHoodGroup.add(rib);
+          }
+        }
+
+        seg.add(cobraHoodGroup);
+      }
+
       parentSeg.add(seg);
       snakeSegments.push(seg);
       parentSeg = seg;
     }
 
-    // Triangular viper head with flared venom glands, brow ridges, vertical-slit amber eyes & flicking tongue
-    headPivot.position.set(0, 0.065, 0.02);
+    // Broad, flat-crowned regal King Cobra head with supraorbital brow shields, nostrils, fangs & forked tongue
+    headPivot.position.set(0, 0.056, 0.022);
     parentSeg.add(headPivot);
 
-    const skull = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.068, 0.165, 5)), scaleMat);
-    skull.rotation.x = Math.PI / 2;
-    skull.scale.set(1.12, 1.0, 0.52);
-    skull.position.set(0, 0, 0.048);
-    headPivot.add(skull);
+    const cranium = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.054, 14, 12)), scaleMat);
+    cranium.scale.set(1.16, 0.68, 1.32);
+    cranium.position.set(0, 0.006, 0.036);
+    headPivot.add(cranium);
 
-    const jaw = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.072, 0.022, 0.105)), bellyMat);
-    jaw.position.set(0, -0.02, 0.042);
-    headPivot.add(jaw);
+    // Broad flat-topped snout shield (cobra profile is sturdy & rounded, not a sharp needle cone!)
+    const snout = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.038, 0.068, 8, 12)), scaleMat);
+    snout.rotation.x = Math.PI / 2;
+    snout.scale.set(1.18, 1.0, 0.54);
+    snout.position.set(0, 0.004, 0.092);
+    headPivot.add(snout);
 
-    addEyes(headPivot, 0.036, 0.012, 0.064, 0.013, eyeAmberMat);
+    // Sculpted overhanging supraorbital brow shields for fierce alert stare
+    const browGeo = trackGeo(new THREE.CapsuleGeometry(0.012, 0.044, 6, 8));
+    const nostrilGeo = trackGeo(new THREE.SphereGeometry(0.0055, 6, 6));
+    for (const s of [-1, 1]) {
+      const brow = new THREE.Mesh(browGeo, scaleMat);
+      brow.rotation.x = Math.PI / 2 + 0.14;
+      brow.rotation.z = s * 0.18;
+      brow.position.set(s * 0.039, 0.022, 0.062);
+      headPivot.add(brow);
 
+      const nostril = new THREE.Mesh(nostrilGeo, slitMat);
+      nostril.position.set(s * 0.022, 0.008, 0.132);
+      headPivot.add(nostril);
+    }
+
+    // Dark mouth cavity + hinged lower ivory jaw
+    const mouthCavity = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.056, 0.018, 0.088)), mouthMat);
+    mouthCavity.position.set(0, -0.012, 0.084);
+    headPivot.add(mouthCavity);
+
+    const lowerJaw = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.028, 0.064, 8, 10)), bellyMat);
+    lowerJaw.rotation.x = Math.PI / 2 - 0.16;
+    lowerJaw.scale.set(1.18, 1.0, 0.42);
+    lowerJaw.position.set(0, -0.024, 0.084);
+    headPivot.add(lowerJaw);
+
+    // Twin gleaming curved ivory venom fangs!
+    const fangGeo = trackGeo(new THREE.ConeGeometry(0.006, 0.026, 7));
+    for (const s of [-1, 1]) {
+      const fang = new THREE.Mesh(fangGeo, fangMat);
+      fang.rotation.x = Math.PI + 0.22;
+      fang.position.set(s * 0.019, -0.014, 0.118);
+      headPivot.add(fang);
+    }
+
+    // Fierce amber eyes with vertical dark slit pupils
+    addEyes(headPivot, 0.041, 0.010, 0.066, 0.0125, eyeAmberMat);
+    const pupilGeo = trackGeo(new THREE.CapsuleGeometry(0.0022, 0.012, 4, 6));
+    for (const s of [-1, 1]) {
+      const pupil = new THREE.Mesh(pupilGeo, slitMat);
+      pupil.position.set(s * 0.041, 0.010, 0.077);
+      headPivot.add(pupil);
+    }
+
+    // Animated flicking forked crimson tongue
     forkedTongue = new THREE.Group();
-    forkedTongue.position.set(0, -0.012, 0.128);
-    const stem = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.008, 0.004, 0.068)), tongueMat);
-    stem.position.z = 0.034;
+    forkedTongue.position.set(0, -0.014, 0.128);
+    const stem = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.006, 0.003, 0.074)), tongueMat);
+    stem.position.z = 0.036;
     forkedTongue.add(stem);
     for (const s of [-1, 1]) {
-      const tip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.006, 0.004, 0.028)), tongueMat);
-      tip.position.set(s * 0.012, 0, 0.075);
-      tip.rotation.y = s * 0.45;
+      const tip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.0045, 0.003, 0.032)), tongueMat);
+      tip.position.set(s * 0.012, 0, 0.082);
+      tip.rotation.y = s * 0.44;
       forkedTongue.add(tip);
     }
     headPivot.add(forkedTongue);
 
-    // Tapered alert tail tip extending from outer coil
-    tailPivot.position.set(0.18, 0.042, -0.04);
+    // Subtle alert tail tip emerging at outer coil edge
+    const tailAnchor = coilCurve.getPointAt(0);
+    tailPivot.position.set(tailAnchor.x, 0.018, tailAnchor.z);
     bodyPivot.add(tailPivot);
-    const tailTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.026, 0.22, 8)), bellyMat);
+    const tailTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.013, 0.14, 8)), scaleMat);
     tailTip.rotation.x = -Math.PI / 2;
-    tailTip.position.set(0, 0, -0.11);
+    tailTip.rotation.z = 0.45;
+    tailTip.position.set(0.02, 0, -0.055);
     tailPivot.add(tailTip);
-    root.scale.setScalar(1.06);
+
+    root.scale.setScalar(1.08);
   } else if (petId === 'butterfly') {
-    // 6. MORPHO BUTTERFLY — Iridescent Azure Hovering Butterfly (~0.44m wingspan)
-    const wingTex = trackTex(createPetCoatTexture('morpho_wing'));
-    const wingMat = trackMat(
+    // 6. BLUE MORPHO BUTTERFLY — Iridescent Dorsal + Bark-Brown Eyespot Underside (~0.54m wingspan)
+    const wingTopTex = trackTex(createPetCoatTexture('morpho_wing'));
+    const wingUnderTex = trackTex(createPetCoatTexture('morpho_wing_under'));
+
+    const wingTopMat = trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: '#bae6fd',
-        map: wingTex,
+        color: '#e0f2fe',
+        map: wingTopTex,
         emissive: new THREE.Color('#0284c7'),
-        emissiveIntensity: 0.35,
-        roughness: 0.24,
-        metalness: 0.58,
-        clearcoat: 0.85,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.94,
+        emissiveIntensity: 0.34,
+        roughness: 0.22,
+        metalness: 0.62,
+        clearcoat: 0.9,
+        iridescence: 0.72,
+        iridescenceIOR: 1.4,
+        side: THREE.FrontSide,
+      }),
+    );
+    const wingUnderMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#e7dac6',
+        map: wingUnderTex,
+        roughness: 0.74,
+        metalness: 0.08,
+        side: THREE.BackSide,
       }),
     );
     const bodyMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#141926', roughness: 0.62, metalness: 0.22 }),
+      new THREE.MeshStandardMaterial({ color: '#141a26', roughness: 0.68, metalness: 0.18 }),
+    );
+    const fuzzMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#26344a', roughness: 0.85, metalness: 0.05 }),
     );
 
-    // Elevate body so it hovers gracefully beside operator shoulder height
-    bodyPivot.position.y = 0.52;
+    // Graceful hover height near operator shoulder
+    bodyPivot.position.y = 0.56;
 
-    const thorax = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.026, 0.088, 8, 12)), bodyMat);
+    // Segmented velvety thorax + pale dorsal iridescence patch
+    const thorax = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.022, 0.072, 10, 14)), fuzzMat);
     thorax.rotation.x = Math.PI / 2;
     bodyPivot.add(thorax);
 
-    const abdomen = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.018, 0.145, 6, 10)), bodyMat);
-    abdomen.rotation.x = Math.PI / 2 - 0.18;
-    abdomen.position.set(0, -0.02, -0.115);
-    bodyPivot.add(abdomen);
+    // Ringed tapered abdomen
+    for (let sIdx = 0; sIdx < 5; sIdx++) {
+      const segR = 0.019 - sIdx * 0.0022;
+      const abSeg = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(segR, 10, 8)), sIdx % 2 === 0 ? bodyMat : fuzzMat);
+      abSeg.scale.set(0.95, 0.92, 1.55);
+      abSeg.position.set(0, -0.008 - sIdx * 0.005, -0.052 - sIdx * 0.024);
+      bodyPivot.add(abSeg);
+    }
 
-    headPivot.position.set(0, 0.008, 0.072);
-    bodyPivot.add(headPivot);
-    const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 10, 8)), bodyMat);
-    headPivot.add(headMesh);
-    addEyes(headPivot, 0.018, 0.004, 0.016, 0.009, eyeDarkMat);
-
-    const antGeo = trackGeo(new THREE.CylinderGeometry(0.0025, 0.003, 0.14, 5));
-    const clubGeo = trackGeo(new THREE.SphereGeometry(0.007, 6, 6));
+    // 6 slender tucked legs beneath thorax
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.0018, 0.0014, 0.055, 5));
     for (const s of [-1, 1]) {
-      const ant = new THREE.Mesh(antGeo, bodyMat);
-      ant.position.set(s * 0.032, 0.048, 0.056);
-      ant.rotation.set(0.75, 0, s * -0.45);
-      headPivot.add(ant);
-      const club = new THREE.Mesh(clubGeo, bodyMat);
-      club.position.set(s * 0.062, 0.095, 0.105);
+      for (let li = 0; li < 3; li++) {
+        const leg = new THREE.Mesh(legGeo, bodyMat);
+        leg.position.set(s * 0.016, -0.026, 0.018 - li * 0.018);
+        leg.rotation.set(0.45 + li * 0.12, 0, s * -0.45);
+        bodyPivot.add(leg);
+      }
+    }
+
+    headPivot.position.set(0, 0.006, 0.058);
+    bodyPivot.add(headPivot);
+    const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.021, 12, 10)), bodyMat);
+    headPivot.add(headMesh);
+    addEyes(headPivot, 0.015, 0.002, 0.011, 0.010, eyeDarkMat);
+
+    // Curled delicate proboscis
+    const probCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, -0.012, 0.016),
+      new THREE.Vector3(0, -0.028, 0.032),
+      new THREE.Vector3(0, -0.038, 0.022),
+      new THREE.Vector3(0, -0.030, 0.016),
+    ]);
+    const probMesh = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(probCurve, 12, 0.0016, 5, false)), bodyMat);
+    headPivot.add(probMesh);
+
+    // Curved graceful clubbed antennae (TubeGeometry!)
+    for (const s of [-1, 1]) {
+      const antCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.008, 0.014, 0.014),
+        new THREE.Vector3(s * 0.030, 0.048, 0.054),
+        new THREE.Vector3(s * 0.058, 0.072, 0.098),
+        new THREE.Vector3(s * 0.078, 0.088, 0.124),
+      ]);
+      const antMesh = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(antCurve, 14, 0.0018, 6, false)), bodyMat);
+      headPivot.add(antMesh);
+
+      const club = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.0038, 0.012, 6, 8)), bodyMat);
+      club.position.set(s * 0.082, 0.091, 0.129);
+      club.rotation.set(0.95, 0, s * -0.58);
       headPivot.add(club);
     }
 
-    // Double-lobed veined Morpho upper + lower wing shapes
+    // Sweeping scalloped Morpho Forewing (x >= 0, mapped cleanly u: 0->1 from root to tip!)
     const foreShape = new THREE.Shape();
-    foreShape.moveTo(0, 0);
-    foreShape.quadraticCurveTo(0.14, 0.22, 0.34, 0.16);
-    foreShape.quadraticCurveTo(0.38, 0.04, 0.22, -0.04);
-    foreShape.quadraticCurveTo(0.1, -0.06, 0, -0.02);
+    foreShape.moveTo(0, 0.015);
+    foreShape.bezierCurveTo(0.08, 0.145, 0.22, 0.235, 0.34, 0.195);
+    foreShape.bezierCurveTo(0.365, 0.175, 0.352, 0.145, 0.338, 0.125);
+    foreShape.bezierCurveTo(0.326, 0.105, 0.312, 0.078, 0.296, 0.062);
+    foreShape.bezierCurveTo(0.282, 0.044, 0.264, 0.018, 0.242, 0.004);
+    foreShape.bezierCurveTo(0.16, -0.024, 0.06, -0.022, 0, -0.008);
     foreShape.closePath();
-    const foreGeo = trackGeo(new THREE.ShapeGeometry(foreShape, 10));
 
+    // Gently cambered sculpted wing helper so wings catch specular light naturally
+    const buildWingGeo = (shape: THREE.Shape, camberHeight: number, zOffset: number, mirrorX: boolean) => {
+      const geo = normalizeShapeUVs(trackGeo(new THREE.ShapeGeometry(shape, 18)));
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i);
+        const y = p.getY(i);
+        const z = Math.sin(Math.min(1, x / 0.35) * Math.PI) * camberHeight + y * 0.04 + zOffset;
+        p.setXYZ(i, mirrorX ? -x : x, y, z);
+      }
+      if (mirrorX && geo.index) {
+        const idx = geo.index.array;
+        for (let i = 0; i < idx.length; i += 3) {
+          const tmp = idx[i + 1];
+          (idx as unknown as number[])[i + 1] = idx[i + 2];
+          (idx as unknown as number[])[i + 2] = tmp;
+        }
+        geo.index.needsUpdate = true;
+      }
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const foreTopR = buildWingGeo(foreShape, 0.014, 0.0012, false);
+    const foreUnderR = buildWingGeo(foreShape, 0.014, -0.0012, false);
+    const foreTopL = buildWingGeo(foreShape, 0.014, 0.0012, true);
+    const foreUnderL = buildWingGeo(foreShape, 0.014, -0.0012, true);
+
+    // Scalloped rounded Hindwing
     const hindShape = new THREE.Shape();
-    hindShape.moveTo(0, -0.02);
-    hindShape.quadraticCurveTo(0.14, -0.04, 0.24, -0.14);
-    hindShape.quadraticCurveTo(0.20, -0.28, 0.06, -0.24);
-    hindShape.quadraticCurveTo(-0.01, -0.16, 0, -0.02);
+    hindShape.moveTo(0, -0.006);
+    hindShape.bezierCurveTo(0.09, -0.002, 0.21, -0.028, 0.256, -0.088);
+    hindShape.bezierCurveTo(0.248, -0.118, 0.228, -0.146, 0.208, -0.172);
+    hindShape.bezierCurveTo(0.184, -0.202, 0.146, -0.228, 0.104, -0.244);
+    hindShape.bezierCurveTo(0.058, -0.246, 0.018, -0.208, 0.004, -0.132);
+    hindShape.bezierCurveTo(-0.004, -0.082, -0.002, -0.036, 0, -0.006);
     hindShape.closePath();
-    const hindGeo = trackGeo(new THREE.ShapeGeometry(hindShape, 10));
+
+    const hindTopR = buildWingGeo(hindShape, 0.010, 0.0005, false);
+    const hindUnderR = buildWingGeo(hindShape, 0.010, -0.0018, false);
+    const hindTopL = buildWingGeo(hindShape, 0.010, 0.0005, true);
+    const hindUnderL = buildWingGeo(hindShape, 0.010, -0.0018, true);
 
     for (const s of [-1, 1]) {
       const wp = new THREE.Group();
-      wp.position.set(s * 0.022, 0.015, 0.02);
-      const fore = new THREE.Mesh(foreGeo, wingMat);
-      fore.rotation.x = -Math.PI / 2;
-      fore.scale.x = s;
-      wp.add(fore);
+      wp.position.set(s * 0.016, 0.012, 0.018);
 
-      const hind = new THREE.Mesh(hindGeo, wingMat);
-      hind.rotation.x = -Math.PI / 2;
-      hind.scale.x = s;
-      wp.add(hind);
+      const foreTop = new THREE.Mesh(s === -1 ? foreTopL : foreTopR, wingTopMat);
+      foreTop.rotation.x = -Math.PI / 2;
+      wp.add(foreTop);
+
+      const foreUnder = new THREE.Mesh(s === -1 ? foreUnderL : foreUnderR, wingUnderMat);
+      foreUnder.rotation.x = -Math.PI / 2;
+      wp.add(foreUnder);
+
+      const hindTop = new THREE.Mesh(s === -1 ? hindTopL : hindTopR, wingTopMat);
+      hindTop.rotation.x = -Math.PI / 2;
+      wp.add(hindTop);
+
+      const hindUnder = new THREE.Mesh(s === -1 ? hindUnderL : hindUnderR, wingUnderMat);
+      hindUnder.rotation.x = -Math.PI / 2;
+      wp.add(hindUnder);
 
       bodyPivot.add(wp);
       if (s === -1) wingLeftPivot = wp;
       else wingRightPivot = wp;
     }
+    root.scale.setScalar(1.06);
   } else {
-    // 7. GOLDEN EAGLE — Soaring Adult Bird of Prey (~0.64m wingspan)
+    // 7. GOLDEN EAGLE — Ultra-Realistic Sculpted Feathered Raptor (~0.84m wingspan, ZERO box wings!)
     const eagleTex = trackTex(createPetCoatTexture('eagle_feather'));
+    const flightTex = trackTex(createPetCoatTexture('eagle_flight_feather'));
+
     const bodyMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#7c5334', map: eagleTex, roughness: 0.64, metalness: 0.08 }),
+      new THREE.MeshStandardMaterial({ color: '#c4a684', map: eagleTex, roughness: 0.72, metalness: 0.06 }),
     );
     const goldNapeMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#d49d3c', roughness: 0.56, metalness: 0.14 }),
+      new THREE.MeshStandardMaterial({ color: '#dda746', roughness: 0.56, metalness: 0.14 }),
     );
-    const darkWingMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#2a1a10', roughness: 0.68, metalness: 0.08 }),
+    const darkCovertMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#3b2617', map: eagleTex, roughness: 0.76, metalness: 0.06 }),
+    );
+    const flightMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#c9b196',
+        map: flightTex,
+        roughness: 0.68,
+        metalness: 0.06,
+        side: THREE.DoubleSide,
+      }),
+    );
+    const darkTipMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#7a634b',
+        map: flightTex,
+        roughness: 0.72,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+      }),
     );
     const beakMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.28, metalness: 0.18 }),
+      new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.28, metalness: 0.16 }),
+    );
+    const hornTipMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1b1613', roughness: 0.24, metalness: 0.22 }),
+    );
+    const talonMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#141210', roughness: 0.16, metalness: 0.35 }),
     );
 
-    // Majestic soaring eagle hovers comfortably above ground
-    bodyPivot.position.y = 0.62;
+    // Helper: create a realistic tapered curved contour feather blade mapped to flightTex
+    const makeFeatherGeo = (len: number, width: number, curveZ = 0.012) => {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0);
+      s.bezierCurveTo(width * 0.52, len * 0.16, width * 0.48, len * 0.74, width * 0.06, len);
+      s.lineTo(-width * 0.06, len);
+      s.bezierCurveTo(-width * 0.48, len * 0.74, -width * 0.52, len * 0.16, 0, 0);
+      s.closePath();
+      const g = normalizeShapeUVs(trackGeo(new THREE.ShapeGeometry(s, 8)));
+      const p = g.attributes.position;
+      const uv = g.attributes.uv;
+      for (let i = 0; i < p.count; i++) {
+        const yNorm = p.getY(i) / Math.max(0.0001, len);
+        p.setZ(i, Math.sin(yNorm * Math.PI) * curveZ - yNorm * yNorm * curveZ * 0.65);
+        // CanvasTexture has flipY=true so top of texture (v=1) is feather root/quill, bottom (v=0) is dark tip
+        if (uv) uv.setY(i, 1 - uv.getY(i));
+      }
+      if (uv) uv.needsUpdate = true;
+      g.computeVertexNormals();
+      return g;
+    };
 
-    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.095, 0.24, 10, 14)), bodyMat);
-    torso.rotation.x = Math.PI / 2 - 0.18;
+    // Majestic soaring eagle hovers cleanly above ground
+    bodyPivot.position.y = 0.66;
+
+    // Aerodynamic muscular feathered teardrop torso + broad chest
+    const torso = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.102, 16, 14)), bodyMat);
+    torso.scale.set(0.92, 0.86, 1.92);
     bodyPivot.add(torso);
 
-    const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.068, 0.085, 8, 12)), goldNapeMat);
-    neck.position.set(0, 0.06, 0.145);
-    neck.rotation.x = 0.62;
+    const chest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.092, 14, 12)), bodyMat);
+    chest.scale.set(0.95, 0.92, 1.15);
+    chest.position.set(0, -0.008, 0.105);
+    bodyPivot.add(chest);
+
+    const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.064, 0.095, 10, 14)), goldNapeMat);
+    neck.position.set(0, 0.056, 0.165);
+    neck.rotation.x = 0.72;
     bodyPivot.add(neck);
 
-    headPivot.position.set(0, 0.10, 0.215);
+    // Signature Golden Eagle lance-shaped golden-amber hackle nape collar (14 layered feathers!)
+    const hackleGeo = makeFeatherGeo(0.092, 0.032, 0.008);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const hackle = new THREE.Mesh(hackleGeo, i % 2 === 0 ? goldNapeMat : bodyMat);
+      hackle.position.set(Math.sin(a) * 0.052, 0.068 + Math.cos(a) * 0.042, 0.145);
+      hackle.rotation.x = -Math.PI / 2 - 0.36;
+      hackle.rotation.y = Math.sin(a) * 0.25;
+      hackle.rotation.z = -a;
+      bodyPivot.add(hackle);
+    }
+
+    headPivot.position.set(0, 0.108, 0.228);
     bodyPivot.add(headPivot);
 
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.064, 12, 10)), goldNapeMat);
-    skull.scale.set(0.92, 0.88, 1.15);
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.062, 14, 12)), goldNapeMat);
+    skull.scale.set(0.92, 0.86, 1.18);
     headPivot.add(skull);
 
-    // Hooked predatory golden-yellow raptor beak
-    const cere = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.024, 0.068, 8)), beakMat);
-    cere.rotation.x = Math.PI / 2 + 0.16;
-    cere.position.set(0, -0.008, 0.082);
+    // Raptorial fleshy golden cere, arched upper mandible, obsidian hooked tip & lower mandible
+    const cere = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.025, 10, 8)), beakMat);
+    cere.scale.set(0.94, 0.88, 1.25);
+    cere.position.set(0, 0.004, 0.062);
     headPivot.add(cere);
-    const hook = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.012, 0.036, 6)), darkWingMat);
-    hook.rotation.x = Math.PI - 0.28;
-    hook.position.set(0, -0.026, 0.112);
-    headPivot.add(hook);
 
-    // Fierce raptor brow ridge + sharp golden eyes
-    const browGeo = trackGeo(new THREE.BoxGeometry(0.036, 0.012, 0.048));
+    const upperBeak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.064, 9)), beakMat);
+    upperBeak.rotation.x = Math.PI / 2 + 0.18;
+    upperBeak.scale.set(0.84, 1.0, 0.92);
+    upperBeak.position.set(0, -0.004, 0.088);
+    headPivot.add(upperBeak);
+
+    const beakHook = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.011, 0.036, 7)), hornTipMat);
+    beakHook.rotation.x = Math.PI - 0.34;
+    beakHook.position.set(0, -0.024, 0.118);
+    headPivot.add(beakHook);
+
+    const lowerBeak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.014, 0.044, 7)), hornTipMat);
+    lowerBeak.rotation.x = Math.PI / 2 + 0.02;
+    lowerBeak.scale.set(0.8, 1.0, 0.65);
+    lowerBeak.position.set(0, -0.020, 0.080);
+    headPivot.add(lowerBeak);
+
+    // Fierce overhanging supraorbital brow ridges + golden-amber piercing eyes
+    const browGeo = trackGeo(new THREE.CapsuleGeometry(0.0085, 0.042, 6, 8));
     for (const s of [-1, 1]) {
-      const brow = new THREE.Mesh(browGeo, darkWingMat);
-      brow.position.set(s * 0.038, 0.028, 0.034);
+      const brow = new THREE.Mesh(browGeo, darkCovertMat);
+      brow.position.set(s * 0.036, 0.024, 0.036);
+      brow.rotation.x = Math.PI / 2 + 0.16;
       brow.rotation.z = s * -0.22;
       headPivot.add(brow);
     }
-    addEyes(headPivot, 0.042, 0.012, 0.046, 0.012, eyeAmberMat);
+    addEyes(headPivot, 0.039, 0.009, 0.042, 0.012, eyeAmberMat);
 
-    // Broad two-segment soaring wings with distinct splayed primary finger feathers
-    const primaryGeo = trackGeo(new THREE.CapsuleGeometry(0.018, 0.18, 5, 8));
+    // Multi-layered feathered two-segment soaring wings (ZERO flat box slabs!)
+    const covertGeo = makeFeatherGeo(0.115, 0.056, 0.010);
+    const secGeo = makeFeatherGeo(0.225, 0.068, 0.014);
+    const primGeos = [
+      makeFeatherGeo(0.28, 0.046, 0.018),
+      makeFeatherGeo(0.30, 0.048, 0.020),
+      makeFeatherGeo(0.29, 0.048, 0.018),
+      makeFeatherGeo(0.26, 0.050, 0.016),
+      makeFeatherGeo(0.23, 0.052, 0.014),
+      makeFeatherGeo(0.20, 0.054, 0.012),
+    ];
+
     for (const s of [-1, 1]) {
       const wpInner = new THREE.Group();
-      wpInner.position.set(s * 0.075, 0.045, 0.04);
+      wpInner.position.set(s * 0.072, 0.048, 0.046);
 
-      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.18)), bodyMat);
-      arm.position.set(s * 0.12, 0.01, -0.02);
-      wpInner.add(arm);
+      // Rounded feathered airfoil leading edge arm (humerus + radius shoulder bulge)
+      const leadingArm = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.028, 0.21, 8, 12)), bodyMat);
+      leadingArm.rotation.z = s * -Math.PI / 2;
+      leadingArm.scale.set(0.68, 1.0, 1.45);
+      leadingArm.position.set(s * 0.112, 0.008, 0.036);
+      wpInner.add(leadingArm);
 
+      // Overlapping row of secondary flight feathers sweeping smoothly backward (-Z)
+      for (let f = 0; f < 6; f++) {
+        const sec = new THREE.Mesh(secGeo, f < 2 ? flightMat : darkTipMat);
+        sec.position.set(s * (0.032 + f * 0.036), 0.004 - f * 0.002, 0.032 - f * 0.003);
+        sec.rotation.x = -Math.PI / 2 - 0.05;
+        sec.rotation.z = s * (0.06 + f * 0.025);
+        wpInner.add(sec);
+      }
+
+      // Row of rounded overlapping upper wing coverts + warm golden median shoulder bar
+      for (let c = 0; c < 6; c++) {
+        const cov = new THREE.Mesh(covertGeo, c < 3 ? goldNapeMat : darkCovertMat);
+        cov.position.set(s * (0.028 + c * 0.036), 0.019 - c * 0.002, 0.040 - c * 0.003);
+        cov.rotation.x = -Math.PI / 2 - 0.04;
+        cov.rotation.z = s * (0.05 + c * 0.02);
+        wpInner.add(cov);
+      }
+
+      // Outer wing wrist pivot with slotted fanned fingered primary feathers!
       const wpOuter = new THREE.Group();
-      wpOuter.position.set(s * 0.23, 0.01, 0);
-      const outerPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.028, 0.15)), darkWingMat);
-      outerPanel.position.set(s * 0.09, 0.0, -0.02);
-      wpOuter.add(outerPanel);
+      wpOuter.position.set(s * 0.225, 0.010, 0.012);
 
-      for (let f = 0; f < 5; f++) {
-        const prim = new THREE.Mesh(primaryGeo, f === 0 ? goldNapeMat : darkWingMat);
-        prim.scale.set(0.75, 1.0 - f * 0.08, 0.22);
-        prim.position.set(s * (0.20 + f * 0.012), 0.01, 0.03 - f * 0.042);
-        prim.rotation.z = s * -1.42;
-        prim.rotation.y = s * (0.25 - f * 0.16);
+      const wristArm = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.020, 0.11, 8, 10)), darkCovertMat);
+      wristArm.rotation.z = s * -Math.PI / 2;
+      wristArm.scale.set(0.65, 1.0, 1.35);
+      wristArm.position.set(s * 0.055, 0.004, 0.028);
+      wpOuter.add(wristArm);
+
+      // Fanned outer primary coverts concealing quill roots cleanly
+      for (let c = 0; c < 4; c++) {
+        const oc = new THREE.Mesh(covertGeo, darkCovertMat);
+        oc.scale.set(0.85, 0.88, 1.0);
+        oc.position.set(s * (0.012 + c * 0.028), 0.015, 0.032 - c * 0.008);
+        oc.rotation.x = -Math.PI / 2 - 0.06;
+        oc.rotation.z = s * (-0.36 - c * 0.14);
+        wpOuter.add(oc);
+      }
+
+      // 6 individually fanned, slotted, sweeping Golden Eagle primary wingtip feathers
+      for (let p = 0; p < 6; p++) {
+        const prim = new THREE.Mesh(primGeos[p], p <= 3 ? darkTipMat : flightMat);
+        const splayAngle = 1.24 - p * 0.21;
+        prim.position.set(s * (0.088 - p * 0.012), 0.005 + (5 - p) * 0.005, 0.026 - p * 0.012);
+        prim.rotation.x = -Math.PI / 2 - (p <= 2 ? 0.14 : 0.04); // slight heroic upturned wingtip!
+        prim.rotation.z = s * -splayAngle;
         wpOuter.add(prim);
       }
 
@@ -1134,27 +1962,55 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       }
     }
 
-    // Fan-shaped banded raptor tail
-    tailPivot.position.set(0, -0.02, -0.175);
+    // 9-feather rounded raptor tail fan with golden-brown sub-terminal band & dark obsidian tip
+    tailPivot.position.set(0, -0.015, -0.175);
     bodyPivot.add(tailPivot);
-    const tailGeo = trackGeo(new THREE.CapsuleGeometry(0.022, 0.17, 5, 8));
-    for (let i = -2; i <= 2; i++) {
-      const f = new THREE.Mesh(tailGeo, Math.abs(i) <= 1 ? darkWingMat : bodyMat);
-      f.scale.set(0.95, 1.0, 0.2);
-      f.rotation.x = Math.PI / 2 - 0.12;
-      f.rotation.z = i * 0.2;
-      f.position.set(i * 0.032, 0, -0.088);
-      tailPivot.add(f);
+    const tailFeatherGeo = makeFeatherGeo(0.24, 0.062, 0.010);
+    for (let i = -4; i <= 4; i++) {
+      const lenFactor = 1.0 - Math.abs(i) * 0.055;
+      const tf = new THREE.Mesh(tailFeatherGeo, Math.abs(i) <= 2 ? darkTipMat : flightMat);
+      tf.scale.set(0.95, lenFactor, 1.0);
+      tf.position.set(i * 0.018, 0.006 - Math.abs(i) * 0.002, 0.01);
+      tf.rotation.x = -Math.PI / 2 + 0.08;
+      tf.rotation.z = i * -0.16;
+      tailPivot.add(tf);
     }
 
-    // Tucked sharp talons
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.012, 0.11, 6));
-    for (const lx of [-0.046, 0.046]) {
-      const leg = new THREE.Mesh(legGeo, beakMat);
-      leg.position.set(lx, -0.095, -0.045);
-      leg.rotation.x = 0.55;
-      bodyPivot.add(leg);
+    // Feathered tarsus thighs ("trousers") + scaly golden raptor feet + 4 curved black talons each
+    const thighGeo = trackGeo(new THREE.ConeGeometry(0.036, 0.105, 10));
+    const shinGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.010, 0.068, 7));
+    const toeGeo = trackGeo(new THREE.CapsuleGeometry(0.006, 0.036, 4, 6));
+    const talonGeo = trackGeo(new THREE.ConeGeometry(0.0048, 0.024, 6));
+    for (const lx of [-0.048, 0.048]) {
+      const legGrp = new THREE.Group();
+      legGrp.position.set(lx, -0.068, -0.025);
+      legGrp.rotation.x = 0.65;
+
+      const thigh = new THREE.Mesh(thighGeo, bodyMat);
+      thigh.rotation.x = Math.PI;
+      thigh.position.y = -0.032;
+      legGrp.add(thigh);
+
+      const shin = new THREE.Mesh(shinGeo, beakMat);
+      shin.position.y = -0.095;
+      legGrp.add(shin);
+
+      for (const ang of [-0.52, 0, 0.52, Math.PI]) {
+        const toe = new THREE.Mesh(toeGeo, beakMat);
+        toe.rotation.x = Math.PI / 2 + 0.25;
+        toe.rotation.z = ang;
+        toe.position.set(Math.sin(ang) * 0.016, -0.128, Math.cos(ang) * 0.018);
+        legGrp.add(toe);
+
+        const talon = new THREE.Mesh(talonGeo, talonMat);
+        talon.rotation.x = Math.PI - 0.55;
+        talon.rotation.z = ang * 0.5;
+        talon.position.set(Math.sin(ang) * 0.030, -0.144, Math.cos(ang) * 0.034);
+        legGrp.add(talon);
+      }
+      bodyPivot.add(legGrp);
     }
+    root.scale.setScalar(1.04);
   }
 
   root.traverse((obj) => {
@@ -1168,28 +2024,35 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
   const isSnake = petId === 'snake';
   const isButterfly = petId === 'butterfly';
   const isChick = petId === 'phoenix';
-  const baseBodyY = petId === 'eagle' ? 0.62 : petId === 'butterfly' ? 0.52 : 0;
+  const baseBodyY = petId === 'eagle' ? 0.66 : petId === 'butterfly' ? 0.56 : 0;
 
   const update = (timeSec: number, moveSpeed = 0, excited = false) => {
     const moving = moveSpeed > 0.25;
     const rate = moving ? Math.min(13, 6 + moveSpeed * 1.4) : excited ? 5.2 : 2.3;
 
     if (isFlyer) {
-      const bob = Math.sin(timeSec * (isButterfly ? 3.8 : 2.2)) * (isButterfly ? 0.085 : 0.06);
+      const bob = Math.sin(timeSec * (isButterfly ? 4.1 : 2.1)) * (isButterfly ? 0.092 : 0.064);
       bodyPivot.position.y = baseBodyY + bob;
-      bodyPivot.rotation.z = Math.sin(timeSec * 1.6) * (isButterfly ? 0.16 : 0.09);
-      bodyPivot.rotation.x = moving ? 0.18 : Math.cos(timeSec * 1.8) * 0.05;
+      bodyPivot.rotation.z = Math.sin(timeSec * (isButterfly ? 1.9 : 1.4)) * (isButterfly ? 0.18 : 0.11);
+      bodyPivot.rotation.x = moving ? 0.18 : Math.cos(timeSec * 1.8) * 0.055;
+      if (isButterfly) {
+        bodyPivot.position.x = Math.sin(timeSec * 1.55) * 0.045;
+      }
     } else if (isSnake) {
       bodyPivot.position.y = 0;
       for (let i = 0; i < snakeSegments.length; i++) {
         const seg = snakeSegments[i];
-        seg.rotation.z = Math.sin(timeSec * (moving ? 5.2 : 2.4) - i * 0.62) * (0.14 + i * 0.025);
-        seg.rotation.x = Math.cos(timeSec * (moving ? 4.4 : 2.0) - i * 0.5) * 0.08;
+        seg.rotation.z = Math.sin(timeSec * (moving ? 5.0 : 2.1) - i * 0.58) * (0.09 + i * 0.018);
+        seg.rotation.x = Math.cos(timeSec * (moving ? 4.2 : 1.7) - i * 0.45) * 0.05;
+      }
+      if (cobraHoodGroup) {
+        const flare = 1.0 + Math.sin(timeSec * (excited ? 4.6 : 1.85)) * (excited ? 0.09 : 0.045);
+        cobraHoodGroup.scale.set(flare, 1.0, 1.0);
       }
       if (forkedTongue) {
-        const cycle = (timeSec * 0.72) % 1;
-        forkedTongue.visible = cycle > 0.72;
-        forkedTongue.scale.z = cycle > 0.72 ? Math.sin(((cycle - 0.72) / 0.28) * Math.PI) * 1.25 : 0.01;
+        const cycle = (timeSec * 0.78) % 1;
+        forkedTongue.visible = cycle > 0.68;
+        forkedTongue.scale.z = cycle > 0.68 ? Math.sin(((cycle - 0.68) / 0.32) * Math.PI) * 1.28 : 0.01;
       }
     } else if (isChick) {
       bodyPivot.position.y = moving
@@ -1220,21 +2083,21 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
 
     if (wingLeftPivot && wingRightPivot) {
       const flapAmp = isButterfly
-        ? 0.92
+        ? 0.96
         : moving || excited
           ? 0.56
           : petId === 'eagle'
-            ? 0.28
+            ? 0.26
             : 0.22;
       const flapFreq = isButterfly
-        ? 11.5
+        ? 10.6
         : moving || excited
-          ? 6.4
+          ? 6.2
           : petId === 'eagle'
-            ? 2.2
+            ? 1.95
             : 3.1;
-      const innerFlap = Math.sin(timeSec * flapFreq) * flapAmp + (isButterfly ? 0.12 : 0.16);
-      const outerFold = Math.sin(timeSec * flapFreq - 0.55) * (flapAmp * 0.65) - 0.1;
+      const innerFlap = Math.sin(timeSec * flapFreq) * flapAmp + (isButterfly ? 0.14 : 0.12);
+      const outerFold = Math.sin(timeSec * flapFreq - 0.58) * (flapAmp * 0.62) - 0.06;
       wingLeftPivot.rotation.z = -innerFlap;
       wingRightPivot.rotation.z = innerFlap;
       if (wingLeftOuterPivot && wingRightOuterPivot) {

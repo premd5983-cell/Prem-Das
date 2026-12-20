@@ -222,7 +222,17 @@ export function computeHealthBarState(hp: number, maxHp = 200): {
 }
 
 export function getThumbnailForWeapon(id: WeaponId): string | null {
-  if (id === 'm4a1' || id === 'mp5sd' || id === 'm24' || id === 'm870' || id === 'deagle') {
+  if (
+    id === 'm4a1' ||
+    id === 'ak47' ||
+    id === 'scar_h' ||
+    id === 'mp5sd' ||
+    id === 'vector' ||
+    id === 'm24' ||
+    id === 'awm' ||
+    id === 'm870' ||
+    id === 'deagle'
+  ) {
     return '/images/weapon_m4_showcase.jpg';
   }
   return null;
@@ -238,8 +248,6 @@ export function getThumbnailForOperator(id: OperatorId): string {
       return '/images/fighter_marcus.jpg';
     case 'viktor':
       return '/images/fighter_viktor.jpg';
-    case 'nyx':
-      return '/images/fighter_elena.jpg';
     case 'aether':
     default:
       return '/images/fighter_kael.jpg';

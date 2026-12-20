@@ -181,6 +181,108 @@ export function buildWeapon3D(
     muzzleY = 0.036;
     railTopY = 0.066;
     foregripZ = -0.28;
+  } else if (weaponId === 'ak47') {
+    // AK-47V Warlord: stamped steel receiver, rich walnut laminate furniture, gas tube, iconic curved 7.62 mag, tall front sight post
+    const woodMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#6b3819', metalness: 0.08, roughness: 0.56 }),
+    );
+    addPart(root, new THREE.BoxGeometry(0.052, 0.072, 0.30), bodyMat, [0, 0.018, -0.02]);
+    addPart(root, new THREE.BoxGeometry(0.044, 0.032, 0.24), barrelMat, [0, 0.066, -0.02]);
+    // Walnut buttstock angled slightly down
+    addPart(root, new THREE.BoxGeometry(0.044, 0.105, 0.24), woodMat, [0, -0.012, 0.24], [-0.14, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.046, 0.118, 0.024), gripMat, [0, -0.028, 0.36], [-0.14, 0, 0]);
+    // Wood handguard + upper gas tube
+    addPart(root, new THREE.BoxGeometry(0.056, 0.060, 0.22), woodMat, [0, 0.016, -0.27]);
+    addPart(root, new THREE.CylinderGeometry(0.014, 0.014, 0.24, 10), barrelMat, [0, 0.056, -0.29], [Math.PI / 2, 0, 0]);
+    // Heavy barrel + slanted AK muzzle brake + tall triangular front sight
+    addPart(root, new THREE.CylinderGeometry(0.012, 0.014, 0.36, 12), barrelMat, [0, 0.026, -0.51], [Math.PI / 2, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.014, 0.052, 0.028), barrelMat, [0, 0.052, -0.62]);
+    addPart(root, new THREE.BoxGeometry(0.032, 0.105, 0.042), woodMat, [0, -0.064, 0.08], [0.30, 0, 0]);
+    // Iconic deeply curved 7.62x39mm banana magazine (2 angled segments)
+    magHomePos.set(0, -0.072, -0.08);
+    magGroup.position.copy(magHomePos);
+    addPart(magGroup, new THREE.BoxGeometry(0.030, 0.11, 0.064), railMat, [0, 0.0, 0], [-0.18, 0, 0]);
+    addPart(magGroup, new THREE.BoxGeometry(0.030, 0.11, 0.062), railMat, [0, -0.092, -0.038], [-0.46, 0, 0]);
+    muzzleZ = -0.69;
+    muzzleY = 0.026;
+    railTopY = 0.082;
+    foregripZ = -0.29;
+  } else if (weaponId === 'scar_h') {
+    // SCAR-H Mark 17: bulky monolithic flat-dark-earth upper, UGG folding boot stock, quad rails, heavy 7.62x51mm straight mag
+    const fdeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#a89068', metalness: 0.24, roughness: 0.54 }),
+    );
+    addPart(root, new THREE.BoxGeometry(0.062, 0.092, 0.48), fdeMat, [0, 0.032, -0.10]);
+    addPart(root, new THREE.BoxGeometry(0.054, 0.046, 0.28), bodyMat, [0, -0.028, -0.02]);
+    addPart(root, new THREE.BoxGeometry(0.042, 0.016, 0.50), railMat, [0, 0.082, -0.10]);
+    // Side Picatinny rails
+    for (const side of [-1, 1]) {
+      addPart(root, new THREE.BoxGeometry(0.014, 0.024, 0.22), railMat, [side * 0.036, 0.028, -0.24]);
+    }
+    // Signature folding adjustable cheek-rest "boot" stock
+    addPart(root, new THREE.BoxGeometry(0.048, 0.072, 0.20), fdeMat, [0, 0.022, 0.24]);
+    addPart(root, new THREE.BoxGeometry(0.050, 0.132, 0.075), fdeMat, [0, -0.012, 0.33]);
+    addPart(root, new THREE.BoxGeometry(0.052, 0.136, 0.024), gripMat, [0, -0.014, 0.37]);
+    // Heavy fluted barrel + gas block
+    addPart(root, new THREE.CylinderGeometry(0.014, 0.016, 0.32, 12), barrelMat, [0, 0.036, -0.49], [Math.PI / 2, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.030, 0.052, 0.048), barrelMat, [0, 0.056, -0.37]);
+    addPart(root, new THREE.BoxGeometry(0.034, 0.108, 0.042), gripMat, [0, -0.072, 0.07], [0.25, 0, 0]);
+    magHomePos.set(0, -0.095, -0.075);
+    magGroup.position.copy(magHomePos);
+    addPart(magGroup, new THREE.BoxGeometry(0.034, 0.145, 0.072), fdeMat, [0, 0, 0]);
+    muzzleZ = -0.65;
+    muzzleY = 0.036;
+    railTopY = 0.090;
+    foregripZ = -0.26;
+  } else if (weaponId === 'vector') {
+    // KRISS Vector .45: unmistakable boxy downward Super-V recoil housing, ultra-compact skeleton stock, low barrel axis
+    addPart(root, new THREE.BoxGeometry(0.056, 0.068, 0.34), bodyMat, [0, 0.036, -0.04]);
+    // Signature vertical-drop Super-V bolt shroud ahead of magazine well
+    addPart(root, new THREE.BoxGeometry(0.052, 0.165, 0.115), railMat, [0, -0.044, -0.175], [0.16, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.036, 0.016, 0.38), railMat, [0, 0.074, -0.06]);
+    // Short recessed barrel low on receiver + square shroud
+    addPart(root, new THREE.CylinderGeometry(0.014, 0.014, 0.16, 12), barrelMat, [0, 0.022, -0.28], [Math.PI / 2, 0, 0]);
+    // Compact side-folding skeletonized stock
+    addPart(root, new THREE.BoxGeometry(0.028, 0.022, 0.18), gripMat, [0, 0.048, 0.21]);
+    addPart(root, new THREE.BoxGeometry(0.028, 0.022, 0.17), gripMat, [0, -0.008, 0.20], [-0.28, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.038, 0.102, 0.030), gripMat, [0, 0.016, 0.30]);
+    addPart(root, new THREE.BoxGeometry(0.034, 0.098, 0.042), gripMat, [0, -0.042, 0.09], [0.22, 0, 0]);
+    // Extended straight .45 ACP Glock-style stick magazine
+    magHomePos.set(0, -0.11, -0.055);
+    magGroup.position.copy(magHomePos);
+    addPart(magGroup, new THREE.BoxGeometry(0.026, 0.21, 0.038), barrelMat, [0, 0, 0], [-0.26, 0, 0]);
+    muzzleZ = -0.37;
+    muzzleY = 0.022;
+    railTopY = 0.082;
+    foregripZ = -0.22;
+  } else if (weaponId === 'awm') {
+    // AWM Zenith .338: iconic olive-drab thumbhole chassis, massive fluted long barrel, twin-chamber muzzle brake, heavy bipod
+    const oliveMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#4c5c3e', metalness: 0.18, roughness: 0.58 }),
+    );
+    addPart(root, new THREE.BoxGeometry(0.058, 0.078, 0.52), oliveMat, [0, 0.010, -0.06]);
+    addPart(root, new THREE.BoxGeometry(0.050, 0.125, 0.28), oliveMat, [0, -0.010, 0.28]);
+    // Cheek riser + rubber recoil buttpad
+    addPart(root, new THREE.BoxGeometry(0.046, 0.036, 0.12), gripMat, [0, 0.066, 0.26]);
+    addPart(root, new THREE.BoxGeometry(0.052, 0.132, 0.026), gripMat, [0, -0.010, 0.42]);
+    // Heavy machined receiver + bolt handle
+    addPart(root, new THREE.CylinderGeometry(0.022, 0.022, 0.22, 12), barrelMat, [0, 0.048, -0.04], [Math.PI / 2, 0, 0]);
+    addPart(root, new THREE.CylinderGeometry(0.008, 0.008, 0.072, 8), railMat, [0.044, 0.036, 0.04], [0, 0, Math.PI / 2]);
+    addPart(root, new THREE.SphereGeometry(0.014, 8, 8), gripMat, [0.082, 0.036, 0.04]);
+    // Long free-floated heavy .338 barrel + twin-chamber rectangular muzzle brake
+    addPart(root, new THREE.CylinderGeometry(0.014, 0.019, 0.68, 14), barrelMat, [0, 0.048, -0.49], [Math.PI / 2, 0, 0]);
+    addPart(root, new THREE.BoxGeometry(0.046, 0.036, 0.095), barrelMat, [0, 0.048, -0.84]);
+    // Folded heavy tactical bipod legs
+    for (const side of [-1, 1]) {
+      addPart(root, new THREE.CylinderGeometry(0.009, 0.009, 0.25, 8), railMat, [side * 0.038, -0.022, -0.42], [Math.PI / 2, 0, 0]);
+    }
+    magHomePos.set(0, -0.068, -0.06);
+    magGroup.position.copy(magHomePos);
+    addPart(magGroup, new THREE.BoxGeometry(0.038, 0.095, 0.092), barrelMat, [0, 0, 0]);
+    muzzleZ = -0.89;
+    muzzleY = 0.048;
+    railTopY = 0.070;
+    foregripZ = -0.26;
   } else {
     addPart(root, new THREE.BoxGeometry(0.036, 0.052, 0.24), bodyMat, [0, 0.036, -0.06]);
     addPart(root, new THREE.BoxGeometry(0.034, 0.024, 0.18), railMat, [0, 0.004, -0.03]);
@@ -220,8 +322,8 @@ export function buildWeapon3D(
     muzzleZ -= 0.04;
   }
 
-  // 2. Optic Attachment (sniper always gets high-mag scope or upgraded 8x)
-  const effectiveOptic = weaponId === 'm24' ? 'sniper_8x' : attachments.optic;
+  // 2. Optic Attachment (sniper rifles always get high-mag scope or upgraded 8x)
+  const effectiveOptic = weaponId === 'm24' || weaponId === 'awm' ? 'sniper_8x' : attachments.optic;
   if (effectiveOptic === 'sniper_8x') {
     addPart(root, new THREE.CylinderGeometry(0.019, 0.019, 0.28, 14), barrelMat, [0, railTopY + 0.032, -0.05], [Math.PI / 2, 0, 0]);
     addPart(root, new THREE.CylinderGeometry(0.028, 0.020, 0.08, 14), barrelMat, [0, railTopY + 0.032, -0.21], [Math.PI / 2, 0, 0]);

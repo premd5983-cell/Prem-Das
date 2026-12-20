@@ -710,50 +710,155 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
     taillightMeshes.push(tl);
     addPart(chassisGroup, new THREE.BoxGeometry(0.95, 0.16, 0.58), damageGlowMat, [0, 0.94, 1.12]);
   } else if (isSedan) {
-    // --- VANGUARD M8 ARMORED TACTICAL SPORT SEDAN ---
-    const sedanGeo = createExtrudedVehicleProfile(
-      [
-        [2.32, 0.34],
-        [2.36, 0.72],
-        [2.16, 0.94],
-        [0.98, 1.04],
-        [0.36, 1.48],
-        [-0.96, 1.48],
-        [-1.72, 1.04],
-        [-2.28, 0.98],
-        [-2.32, 0.44],
-        [-1.85, 0.30],
-        [1.85, 0.30],
-      ],
-      2.02,
-      0.08,
-      0.055,
+    // --- VANGUARD M8 TACTICAL — Redesigned Unique Armored Command Fastback Sedan ---
+    const bronzeTrimMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#b48a4a', metalness: 0.82, roughness: 0.28 }),
     );
-    addPart(chassisGroup, sedanGeo, paintMat, [0, 0, 0]);
-    // Armored tinted cabin glass + brushed chrome beltline trim
-    addPart(chassisGroup, new THREE.BoxGeometry(1.66, 0.58, 0.06), glassMat, [0, 1.24, -0.66], [0.84, 0, 0]);
-    addPart(chassisGroup, new THREE.BoxGeometry(1.86, 0.38, 1.62), glassMat, [0, 1.24, 0.24]);
-    addPart(chassisGroup, new THREE.BoxGeometry(1.58, 0.62, 0.06), glassMat, [0, 1.24, 1.26], [-0.96, 0, 0]);
-    // Executive vertical twin-kidney armored front grille
-    for (const gx of [-0.26, 0.26]) {
-      addPart(chassisGroup, new THREE.BoxGeometry(0.42, 0.36, 0.10), darkMetalMat, [gx, 0.66, -2.35]);
-      addPart(chassisGroup, new THREE.BoxGeometry(0.46, 0.04, 0.11), chromeMat, [gx, 0.84, -2.35]);
+    const louverMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#141820', metalness: 0.45, roughness: 0.42 }),
+    );
+
+    // Distinct sculpted long-hood, high-shoulder armored executive fastback profile
+    const lowerHullGeo = createExtrudedVehicleProfile(
+      [
+        [2.38, 0.30],  // aggressive chin splitter
+        [2.44, 0.62],  // bold upright nose bumper
+        [2.34, 0.98],  // tall squared executive brow
+        [1.06, 1.08],  // high beltline hood cowl
+        [-2.20, 1.12], // muscular rising shoulder line
+        [-2.38, 0.92], // chopped Kamm-tail rear fascia
+        [-2.34, 0.42], // sculpted diffuser pocket
+        [-1.92, 0.28], // armored flat belly rear
+        [1.92, 0.28],  // armored flat belly front
+      ],
+      2.06,
+      0.08,
+      0.05,
+    );
+    addPart(chassisGroup, lowerHullGeo, paintMat, [0, 0, 0]);
+
+    // Tapered ballistic greenhouse cabin with distinct fastback rear sweep (narrower for strong muscular haunches)
+    const fastbackGeo = createExtrudedVehicleProfile(
+      [
+        [0.98, 1.06],   // steeply raked A-pillar base
+        [0.28, 1.56],   // crisp roof header
+        [-0.86, 1.54],  // long executive passenger roof
+        [-1.96, 1.10],  // sweeping fastback C-pillar deck
+      ],
+      1.78,
+      0.07,
+      0.045,
+    );
+    addPart(chassisGroup, fastbackGeo, darkMetalMat, [0, 0, 0]);
+
+    // Sculpted center hood armor ridge & dual extractor heat-vents
+    const hoodRidgeGeo = createExtrudedVehicleProfile(
+      [
+        [2.26, 0.98],
+        [2.08, 1.09],
+        [1.12, 1.14],
+        [0.98, 1.06],
+      ],
+      1.18,
+      0.05,
+      0.03,
+    );
+    addPart(chassisGroup, hoodRidgeGeo, paintMat, [0, 0, 0]);
+    for (const vx of [-0.52, 0.52]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.24, 0.04, 0.56), louverMat, [vx, 1.08, -1.56], [0.06, 0, 0]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.06, 0.025, 0.58), bronzeTrimMat, [vx * 1.32, 1.09, -1.54], [0.06, 0, 0]);
     }
-    // Swept LED headlights & full-width lightbar taillights + subtle lip spoiler
-    for (const hx of [-0.74, 0.74]) {
-      const hl = addPart(chassisGroup, new THREE.BoxGeometry(0.36, 0.075, 0.06), headlightMat, [hx, 0.80, -2.30], [0, hx < 0 ? 0.14 : -0.14, 0]);
+
+    // Flushed ballistic windshield, panoramic armored side windows, and matte louvered rear fastback glass
+    addPart(chassisGroup, new THREE.BoxGeometry(1.56, 0.62, 0.06), glassMat, [0, 1.31, -0.63], [0.88, 0, 0]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.80, 0.34, 1.56), glassMat, [0, 1.30, 0.24]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.82, 0.38, 0.14), darkMetalMat, [0, 1.30, 0.14]); // thick B-pillar armor
+    addPart(chassisGroup, new THREE.BoxGeometry(1.48, 0.72, 0.05), glassMat, [0, 1.32, 1.38], [-1.14, 0, 0]);
+    // Signature 5-slat tactical armored rear window louvers
+    for (let lv = 0; lv < 5; lv++) {
+      addPart(
+        chassisGroup,
+        new THREE.BoxGeometry(1.46, 0.032, 0.14),
+        louverMat,
+        [0, 1.48 - lv * 0.072, 1.04 + lv * 0.16],
+        [-0.24, 0, 0],
+      );
+    }
+
+    // Bold widebody flared fender arches & bronze accent rocker blades
+    const sedanArchGeo = createFenderArchGeometry(0.56, 0.44, 0.19);
+    for (const side of [-1, 1]) {
+      addPart(chassisGroup, sedanArchGeo.clone(), paintMat, [side * 1.04, 0.46, frontZ]);
+      addPart(chassisGroup, sedanArchGeo.clone(), paintMat, [side * 1.04, 0.46, rearZ]);
+      // Side armored aero skirts + bronze pinstripe
+      addPart(chassisGroup, new THREE.BoxGeometry(0.18, 0.11, 2.26), darkMetalMat, [side * 1.06, 0.34, 0.0]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.04, 0.03, 2.28), bronzeTrimMat, [side * 1.15, 0.36, 0.0]);
+      // Side intake gill vents behind front wheels
+      for (let g = 0; g < 3; g++) {
+        addPart(chassisGroup, new THREE.BoxGeometry(0.06, 0.22, 0.08), louverMat, [side * 1.04, 0.76, -0.96 + g * 0.13]);
+      }
+      // Sculpted aerodynamic wing mirrors & flush door handles
+      addPart(chassisGroup, new THREE.BoxGeometry(0.24, 0.11, 0.14), bronzeTrimMat, [side * 1.06, 1.08, -0.58]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.04, 0.035, 0.18), chromeMat, [side * 1.05, 0.94, -0.10]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.04, 0.035, 0.18), chromeMat, [side * 1.05, 0.96, 0.72]);
+    }
+    sedanArchGeo.dispose();
+
+    // Aggressive deep-recessed armored front splitter + twin bronze-ringed honeycomb grille + amber fang DRLs
+    addPart(chassisGroup, new THREE.BoxGeometry(2.14, 0.08, 0.34), darkMetalMat, [0, 0.29, -2.30]);
+    addPart(chassisGroup, new THREE.BoxGeometry(2.16, 0.025, 0.08), bronzeTrimMat, [0, 0.32, -2.47]);
+    // Split twin vertical hex armor grille with horizontal slats
+    for (const gx of [-0.36, 0.36]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.58, 0.44, 0.12), louverMat, [gx, 0.64, -2.41]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.62, 0.035, 0.14), bronzeTrimMat, [gx, 0.87, -2.42]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.62, 0.035, 0.14), bronzeTrimMat, [gx, 0.41, -2.42]);
+      for (let s = 0; s < 3; s++) {
+        addPart(chassisGroup, new THREE.BoxGeometry(0.54, 0.028, 0.13), trimMat, [gx, 0.52 + s * 0.11, -2.42]);
+      }
+    }
+    // Center bronze armor spine & front bull-plate tow shackles
+    addPart(chassisGroup, new THREE.BoxGeometry(0.10, 0.50, 0.15), darkMetalMat, [0, 0.64, -2.42]);
+    for (const hx of [-0.82, 0.82]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.42, 0.14, 0.12), darkMetalMat, [hx, 0.84, -2.34], [0, hx < 0 ? 0.16 : -0.16, 0]);
+      const hl = addPart(chassisGroup, new THREE.BoxGeometry(0.36, 0.065, 0.06), headlightMat, [hx, 0.84, -2.38], [0, hx < 0 ? 0.16 : -0.16, 0]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.06, 0.18, 0.05), drlAmberMat, [hx + (hx < 0 ? -0.15 : 0.15), 0.72, -2.39]);
       headlightMeshes.push(hl);
     }
-    const tl = addPart(chassisGroup, new THREE.BoxGeometry(1.68, 0.065, 0.05), taillightMat, [0, 0.86, 2.30]);
+
+    // Executive Command Roof Pack: low-profile stealth lightbar + sharkfin radar pod + twin whip antennas
+    addPart(chassisGroup, new THREE.BoxGeometry(1.18, 0.07, 0.22), darkMetalMat, [0, 1.59, -0.12]);
+    addPart(chassisGroup, new THREE.BoxGeometry(0.46, 0.04, 0.06), drlAmberMat, [-0.28, 1.59, -0.22]);
+    addPart(chassisGroup, new THREE.BoxGeometry(0.46, 0.04, 0.06), headlightMat, [0.28, 1.59, -0.22]);
+    addPart(chassisGroup, new THREE.BoxGeometry(0.10, 0.14, 0.34), paintMat, [0, 1.61, 0.66], [0.22, 0, 0]);
+    for (const ax of [-0.46, 0.46]) {
+      addPart(chassisGroup, new THREE.CylinderGeometry(0.007, 0.010, 0.68, 6), darkMetalMat, [ax, 1.88, 0.72], [-0.18, 0, 0]);
+    }
+
+    // Sculpted rear diffuser + vertical aero strakes + quad stacked titanium exhausts + twin-blade ducktail wing
+    addPart(chassisGroup, new THREE.BoxGeometry(2.02, 0.24, 0.18), louverMat, [0, 0.38, 2.34]);
+    for (const fx of [-0.42, -0.14, 0.14, 0.42]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.04, 0.22, 0.22), bronzeTrimMat, [fx, 0.36, 2.36]);
+    }
+    for (const ex of [-0.72, 0.72]) {
+      for (const ey of [0.34, 0.44]) {
+        addPart(chassisGroup, new THREE.BoxGeometry(0.14, 0.065, 0.24), chromeMat, [ex, ey, 2.38]);
+      }
+    }
+    // Signature split-blade full-width LED tail bar + aggressive integrated ducktail wing
+    const tl = addPart(chassisGroup, new THREE.BoxGeometry(1.88, 0.06, 0.05), taillightMat, [0, 0.90, 2.36]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.88, 0.025, 0.05), drlAmberMat, [0, 0.83, 2.36]);
     taillightMeshes.push(tl);
-    addPart(chassisGroup, new THREE.BoxGeometry(1.78, 0.06, 0.16), trimMat, [0, 1.04, 2.22]);
-    // Articulated opening driver door
+    addPart(chassisGroup, new THREE.BoxGeometry(1.94, 0.06, 0.28), darkMetalMat, [0, 1.12, 2.22], [0.22, 0, 0]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.96, 0.025, 0.06), bronzeTrimMat, [0, 1.16, 2.35]);
+
+    // Articulated opening armored driver door
     driverDoorPivot = new THREE.Group();
-    driverDoorPivot.position.set(-1.02, 0.76, -0.58);
+    driverDoorPivot.position.set(-1.04, 0.76, -0.62);
     chassisGroup.add(driverDoorPivot);
-    addPart(driverDoorPivot, new THREE.BoxGeometry(0.08, 0.60, 1.08), paintMat, [0, 0, 0.54]);
-    addPart(driverDoorPivot, new THREE.BoxGeometry(0.06, 0.34, 0.90), glassMat, [0.02, 0.44, 0.54]);
-    addPart(chassisGroup, new THREE.BoxGeometry(1.08, 0.18, 0.65), damageGlowMat, [0, 1.02, -1.55]);
+    addPart(driverDoorPivot, new THREE.BoxGeometry(0.09, 0.62, 1.10), paintMat, [0, 0, 0.55]);
+    addPart(driverDoorPivot, new THREE.BoxGeometry(0.07, 0.05, 1.10), bronzeTrimMat, [-0.04, -0.18, 0.55]);
+    addPart(driverDoorPivot, new THREE.BoxGeometry(0.06, 0.34, 0.92), glassMat, [0.02, 0.46, 0.55]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.12, 0.18, 0.68), damageGlowMat, [0, 1.00, -1.55]);
   }
 
   // --- 4 ARTICULATED HIGH-DETAIL FORGED WHEELS (Cars Only) ---

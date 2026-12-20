@@ -179,6 +179,47 @@ function WeaponSilhouette({ weaponId, active = true }: { weaponId: WeaponId; act
       </div>
     );
   }
+  if (weaponId === 'vector') {
+    return (
+      <div className="relative h-5 w-13 flex items-center">
+        <div className={`h-1.5 w-3 rounded-xs ${tone}`} />
+        <div className={`h-3 w-5.5 rounded-xs ${tone}`} />
+        <div className={`h-1.5 w-2 rounded-r-sm ${accent}`} />
+        <div className={`absolute bottom-0 left-5 h-3 w-1.5 rotate-12 rounded-xs ${tone}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'awm') {
+    return (
+      <div className="relative h-5 w-17 flex items-center">
+        <div className={`h-2.5 w-4 rounded-xs ${tone}`} />
+        <div className={`h-2 w-5 ${tone}`} />
+        <div className={`h-1 w-8 ${tone}`} />
+        <div className={`absolute top-0 left-5 h-1.5 w-4.5 rounded-xs ${accent}`} />
+        <div className={`absolute right-0 top-1.5 h-2 w-1.5 ${accent}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'ak47') {
+    return (
+      <div className="relative h-5 w-15 flex items-center">
+        <div className={`h-2 w-3.5 -rotate-6 rounded-xs ${accent}`} />
+        <div className={`h-2.5 w-5.5 rounded-xs ${tone}`} />
+        <div className={`h-1 w-6 ${tone}`} />
+        <div className={`absolute bottom-0 left-6 h-3 w-1.5 rotate-24 rounded-xs ${tone}`} />
+      </div>
+    );
+  }
+  if (weaponId === 'scar_h') {
+    return (
+      <div className="relative h-5 w-16 flex items-center">
+        <div className={`h-2.5 w-3.5 rounded-xs ${accent}`} />
+        <div className={`h-3 w-6 rounded-xs ${accent}`} />
+        <div className={`h-1 w-5.5 ${tone}`} />
+        <div className={`absolute bottom-0 left-6 h-2.5 w-2 rounded-xs ${tone}`} />
+      </div>
+    );
+  }
   if (weaponId === 'mp5sd') {
     return (
       <div className="relative h-5 w-13 flex items-center">

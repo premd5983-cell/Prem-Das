@@ -4,7 +4,7 @@ import { ServiceWorkerRegistrar } from '@/components/ServiceWorkerRegistrar';
 import { FirebaseErrorBoundary } from '@/components/FirebaseErrorBoundary';
 
 export const viewport: Viewport = {
-  themeColor: '#090b0e',
+  themeColor: '#6ba8e5',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -53,7 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body
         suppressHydrationWarning
-        className="bg-[#090b0e] text-[#f2f4f7] font-sans antialiased overflow-hidden select-none"
+        className="bg-[#c4ddf4] text-[#0f172a] font-sans antialiased overflow-hidden select-none"
       >
         <FirebaseErrorBoundary>{children}</FirebaseErrorBoundary>
         <ServiceWorkerRegistrar />

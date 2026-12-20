@@ -20,8 +20,8 @@ import {
   type WorldEvent,
 } from './types';
 
-test('all 6 unique operators and 5 map themes initialize cleanly', () => {
-  assert.equal(OPERATOR_LIST.length, 6);
+test('all 5 unique operators and 5 map themes initialize cleanly', () => {
+  assert.equal(OPERATOR_LIST.length, 5);
   assert.equal(MAP_THEME_LIST.length, 5);
   for (const op of OPERATOR_LIST) {
     assert.ok(op.specialMove.name.length > 0);

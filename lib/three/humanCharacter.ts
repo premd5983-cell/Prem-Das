@@ -505,33 +505,6 @@ function buildSculptedHead(
     const mohawk = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.056, 0.18), hairMat);
     mohawk.position.set(0, 0.238, -0.015);
     head.add(mohawk);
-  } else if (arch === 'female_striker' && opId === 'nyx') {
-    // Nyx: Sleek asymmetrical tactical bob + glowing emerald hairband + swaying neck strands
-    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-    hairCap.scale.set(craniumW * 1.14, craniumH * 1.11, craniumD * 1.15);
-    hairCap.position.set(0, 0.146, -0.008);
-    head.add(hairCap);
-
-    const sideSweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.105, 8, 12), hairMat);
-    sideSweep.position.set(-0.044, 0.214, 0.056);
-    sideSweep.rotation.z = -1.18;
-    head.add(sideSweep);
-
-    for (const side of [-1, 1]) {
-      const bobLen = side === -1 ? 0.165 : 0.135;
-      const bobLock = new THREE.Group();
-      bobLock.position.set(side * 0.088, 0.132, 0.015);
-      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, bobLen, 6, 10), hairMat);
-      mesh.position.set(0, -bobLen * 0.42, 0.012);
-      bobLock.add(mesh);
-      head.add(bobLock);
-      hairRibbons.push(bobLock);
-    }
-
-    const headBand = new THREE.Mesh(new THREE.TorusGeometry(craniumW * 1.09, 0.0065, 8, 24), glowMat);
-    headBand.rotation.x = Math.PI / 2 + 0.14;
-    headBand.position.set(0, 0.192, -0.002);
-    head.add(headBand);
   } else if (arch === 'female_striker') {
     // Valkyra Redesigned: High-fashion tactical hair crown + sculpted wispy temple bangs + voluminous layered 2-joint ponytail!
     const hairCap = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
@@ -1002,25 +975,14 @@ export function buildHumanCharacter(options: {
       hips.add(hipPouch);
     }
 
-    // Gender-tailored animated cloth elements: split hip sash / tactical scarf-cape for Valkyra & Nyx!
-    if (op.id === 'nyx') {
-      for (const side of [-1, 1]) {
-        const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.56, 0.018), vestMat);
-        scarf.position.set(side * 0.075, 0.24, -0.142);
-        scarf.rotation.x = 0.18;
-        scarf.rotation.z = side * 0.08;
-        spine.add(scarf);
-        coatTails.push(scarf);
-      }
-    } else {
-      for (const side of [-1, 1]) {
-        const sash = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.40, 0.018), jacketMat);
-        sash.position.set(side * 0.118, -0.18, -0.105);
-        sash.rotation.x = 0.14;
-        sash.rotation.z = side * 0.10;
-        hips.add(sash);
-        coatTails.push(sash);
-      }
+    // Gender-tailored animated cloth elements: split hip sash for Valkyra
+    for (const side of [-1, 1]) {
+      const sash = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.40, 0.018), jacketMat);
+      sash.position.set(side * 0.118, -0.18, -0.105);
+      sash.rotation.x = 0.14;
+      sash.rotation.z = side * 0.10;
+      hips.add(sash);
+      coatTails.push(sash);
     }
   } else if (arch === 'biomech_exo') {
     // Viktor: Titanium Exosuit Chassis + Glowing Arc Chest Reactor Core + Dorsal Spine Thruster!
@@ -1499,7 +1461,7 @@ export function buildHumanCharacter(options: {
   weaponMount.add(weaponRig.root);
 
   const getSecondaryLongGun = (activeId: WeaponId): WeaponId =>
-    activeId === 'm24' || activeId === 'm870' ? 'm4a1' : 'm24';
+    activeId === 'm24' || activeId === 'awm' || activeId === 'm870' ? 'm4a1' : 'm24';
 
   let backWeaponId: WeaponId = getSecondaryLongGun(currentWeaponId);
   let backWeaponRig: WeaponRig3D = buildWeapon3D(backWeaponId, currentWeaponSkinId);

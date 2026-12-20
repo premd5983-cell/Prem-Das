@@ -31,7 +31,7 @@ export type GameMode = 'solo' | 'coop' | '1v1';
 
 export type MapThemeId = 'tokyo' | 'cyberpunk' | 'jungle' | 'classic' | 'indian';
 
-export type OperatorId = 'kaelen' | 'drax' | 'valkyra' | 'viktor' | 'aether' | 'nyx';
+export type OperatorId = 'kaelen' | 'drax' | 'valkyra' | 'viktor' | 'aether';
 export type OperatorSkinId = 'night_ops' | 'desert_recon' | 'urban_ghost';
 
 export type ImplantId = 'neural_reflex' | 'optical_core' | 'subdermal_weave' | 'exo_spine';
@@ -246,7 +246,16 @@ export const DEFAULT_TACTICAL_GEAR: TacticalGearLoadout = {
   boosterId: 'combat_stim',
 };
 
-export type WeaponId = 'm4a1' | 'mp5sd' | 'm24' | 'm870' | 'deagle';
+export type WeaponId =
+  | 'm4a1'
+  | 'ak47'
+  | 'scar_h'
+  | 'mp5sd'
+  | 'vector'
+  | 'm24'
+  | 'awm'
+  | 'm870'
+  | 'deagle';
 export type WeaponSkinId = 'matte_carbon' | 'desert_cerakote' | 'brushed_titanium';
 
 export type BackpackId = 'none' | 'tactical_pack' | 'carbon_wing' | 'med_rig' | 'hazard_pack';
@@ -473,32 +482,32 @@ export const PETS: Record<PetId, PetSpec> = {
   snake: {
     id: 'snake',
     category: 'animal',
-    name: 'Emerald Viper',
-    species: 'Coiled Serpent',
-    sizeLabel: 'MEDIUM · 62 CM',
-    accentHex: '#22c55e',
+    name: 'King Cobra',
+    species: 'Hooded Cobra',
+    sizeLabel: 'MEDIUM · 66 CM',
+    accentHex: '#d4a246',
     perk: 'Venom Sense',
-    description: 'Articulated diamond-scaled emerald viper with an undulating segmented spine, triangular head, amber eyes, and flicking forked tongue.',
+    description: 'Sculpted spectacled king cobra with a flared banded hood, dorsal eye-spot markings, tapered coils, ivory fangs, and flicking forked tongue.',
   },
   butterfly: {
     id: 'butterfly',
     category: 'fantasy',
     name: 'Morpho Butterfly',
     species: 'Iridescent Wings',
-    sizeLabel: 'HOVER · 44 CM',
+    sizeLabel: 'HOVER · 54 CM',
     accentHex: '#38bdf8',
     perk: 'Drift Aura',
-    description: 'Hovering electric-azure morpho butterfly with veined double-lobed translucent wings, slender thorax, and curved antennae.',
+    description: 'Scalloped blue morpho butterfly featuring iridescent veined dorsal wings, pearlescent edge spots, bark-brown eyespot undersides, and curved antennae.',
   },
   eagle: {
     id: 'eagle',
     category: 'animal',
     name: 'Golden Eagle',
     species: 'Apex Raptor',
-    sizeLabel: 'SOAR · 64 CM',
+    sizeLabel: 'SOAR · 84 CM',
     accentHex: '#eab308',
     perk: 'Sky Recon',
-    description: 'Soaring adult golden eagle with broad multi-feather primaries, swept bronze-gold mantle, hooked beak, and sharp talons.',
+    description: 'Majestic soaring golden eagle with layered covert and slotted primary flight feathers, golden hackle nape, hooked beak, and black talons.',
   },
   none: {
     id: 'none',
@@ -1151,41 +1160,6 @@ export const OPERATORS: Record<OperatorId, OperatorSpec> = {
       buildScale: 0.98,
     },
   },
-  nyx: {
-    id: 'nyx',
-    callsign: 'NYX-08',
-    firstName: 'Nyx',
-    fullName: 'Nyxia Mercer',
-    archetypeLabel: 'STEALTH RECON OPERATIVE',
-    role: 'Close-Quarters Phantom',
-    origin: 'Seoul, KR',
-    bio: 'Agile female recon specialist draped in an animated split tactical scarf-cape, layered obsidian combat armor, and wind-reactive bobbed hair.',
-    specialMove: {
-      name: 'Mirage Dash',
-      tag: 'SHADOW STEP',
-      description: 'Releases a 14m kinetic smoke burst, boosts movement speed, and shields armor plating.',
-      cooldown: 13,
-      radius: 14,
-      damage: 82,
-      colorHex: '#10b981',
-      armorGrant: 30,
-      speedBoostSec: 5.5,
-    },
-    stats: { armor: 84, mobility: 99, precision: 96, tactics: 95 },
-    visual: {
-      archetype: 'female_striker',
-      skinHex: '#e3bfa2',
-      subsurfaceHex: '#f0b69c',
-      lipHex: '#a85f60',
-      irisHex: '#10b981',
-      hairHex: '#141a24',
-      accentGlowHex: '#10b981',
-      beardStyle: 'clean',
-      heightScale: 0.99,
-      buildScale: 0.91,
-      femaleProportions: true,
-    },
-  },
 };
 
 export const OPERATOR_LIST: OperatorSpec[] = Object.values(OPERATORS);
@@ -1353,6 +1327,116 @@ export const WEAPONS: Record<WeaponId, WeaponSpec> = {
       [0.0, 0.024],
       [0.004, 0.026],
       [-0.004, 0.026],
+    ],
+  },
+  ak47: {
+    id: 'ak47',
+    name: 'AK-47V Warlord',
+    category: 'Assault Rifle',
+    caliber: '7.62x39mm Heavy',
+    damage: 46,
+    headshotMult: 2.25,
+    fireRate: 7.4,
+    automatic: true,
+    magSize: 30,
+    reserveMax: 180,
+    reloadTime: 1.95,
+    range: 250,
+    pellets: 1,
+    spreadHip: 0.022,
+    spreadAds: 0.0044,
+    recoilKick: 0.020,
+    scopeType: 'acog',
+    scopeZooms: [1.8, 3.0, 4.0],
+    sprayPattern: [
+      [0.0, 0.015],
+      [0.005, 0.016],
+      [-0.006, 0.017],
+      [0.008, 0.016],
+      [0.009, 0.014],
+      [-0.010, 0.014],
+      [-0.011, 0.013],
+      [0.007, 0.013],
+    ],
+  },
+  scar_h: {
+    id: 'scar_h',
+    name: 'SCAR-H Mark 17',
+    category: 'Battle Rifle',
+    caliber: '7.62x51mm NATO',
+    damage: 56,
+    headshotMult: 2.3,
+    fireRate: 6.2,
+    automatic: true,
+    magSize: 20,
+    reserveMax: 140,
+    reloadTime: 2.05,
+    range: 310,
+    pellets: 1,
+    spreadHip: 0.020,
+    spreadAds: 0.0024,
+    recoilKick: 0.022,
+    scopeType: 'acog',
+    scopeZooms: [2.0, 3.5, 5.0],
+    sprayPattern: [
+      [0.0, 0.014],
+      [0.003, 0.015],
+      [-0.004, 0.016],
+      [0.004, 0.015],
+      [-0.005, 0.014],
+      [0.004, 0.014],
+    ],
+  },
+  vector: {
+    id: 'vector',
+    name: 'KRISS Vector .45',
+    category: 'Tactical SMG',
+    caliber: '.45 ACP Super V',
+    damage: 24,
+    headshotMult: 1.9,
+    fireRate: 16.5,
+    automatic: true,
+    magSize: 33,
+    reserveMax: 264,
+    reloadTime: 1.5,
+    range: 140,
+    pellets: 1,
+    spreadHip: 0.020,
+    spreadAds: 0.0062,
+    recoilKick: 0.0065,
+    scopeType: 'holo',
+    scopeZooms: [1.3, 2.0],
+    sprayPattern: [
+      [0.0, 0.006],
+      [0.003, 0.006],
+      [-0.003, 0.007],
+      [0.004, 0.006],
+      [-0.004, 0.006],
+      [0.002, 0.006],
+    ],
+  },
+  awm: {
+    id: 'awm',
+    name: 'AWM Zenith .338',
+    category: 'Heavy Sniper',
+    caliber: '.338 Lapua Magnum',
+    damage: 132,
+    headshotMult: 2.6,
+    fireRate: 0.85,
+    automatic: false,
+    magSize: 5,
+    reserveMax: 35,
+    reloadTime: 2.65,
+    range: 460,
+    pellets: 1,
+    spreadHip: 0.044,
+    spreadAds: 0.0003,
+    recoilKick: 0.056,
+    scopeType: 'sniper',
+    scopeZooms: [4.0, 8.0, 12.0],
+    sprayPattern: [
+      [0.0, 0.052],
+      [0.001, 0.052],
     ],
   },
 };

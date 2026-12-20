@@ -2452,7 +2452,7 @@ export function stepWorldSimulation(
         const dyRaw = Math.sin(shotPitch);
         const dz = -Math.cos(shotYaw) * Math.cos(shotPitch);
         // Very subtle long-range sniper drop only past 85m
-        const dy = weapon.id === 'm24' && p.aimDistance > 85 ? dyRaw - Math.min(0.010, (p.aimDistance - 85) * 0.00009) : dyRaw;
+        const dy = (weapon.id === 'm24' || weapon.id === 'awm') && p.aimDistance > 85 ? dyRaw - Math.min(0.010, (p.aimDistance - 85) * 0.00009) : dyRaw;
 
         let bestT = weapon.range;
         let hitKind: 'none' | 'obstacle' | 'vehicle' | 'bot' | 'pvp' = 'none';
@@ -2650,7 +2650,7 @@ export function stepWorldSimulation(
           if (hitBot.hp <= 0 && hitBot.alive) {
             hitBot.alive = false;
             hitBot.deathTimer = 0.01;
-            const knockForce = weapon.id === 'm870' || weapon.id === 'm24' ? 9.5 : 5.8;
+            const knockForce = weapon.id === 'm870' || weapon.id === 'm24' || weapon.id === 'awm' ? 10.2 : weapon.id === 'scar_h' || weapon.id === 'ak47' ? 7.2 : 5.8;
             const hsBoost = hitHeadshot ? 1.35 : 1.0;
             hitBot.ragdollVx = dx * knockForce * hsBoost;
             hitBot.ragdollVy = 2.6 + (hitHeadshot ? 1.8 : 0.9);

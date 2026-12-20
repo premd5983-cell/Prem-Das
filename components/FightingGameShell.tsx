@@ -187,8 +187,12 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const [lobbyCameraPreset, setLobbyCameraPreset] = useState<LobbyCameraPresetId>('hero');
   const [weaponMastery, setWeaponMastery] = useState<Record<WeaponId, { kills: number; headshots: number }>>({
     m4a1: { kills: 0, headshots: 0 },
+    ak47: { kills: 0, headshots: 0 },
+    scar_h: { kills: 0, headshots: 0 },
     mp5sd: { kills: 0, headshots: 0 },
+    vector: { kills: 0, headshots: 0 },
     m24: { kills: 0, headshots: 0 },
+    awm: { kills: 0, headshots: 0 },
     m870: { kills: 0, headshots: 0 },
     deagle: { kills: 0, headshots: 0 },
   });
@@ -555,7 +559,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           if (saved.weaponAttachments) setWeaponAttachments(saved.weaponAttachments);
           if (saved.region) setRegion(saved.region);
           if (saved.settings) {
-            const migratedDay = Boolean((saved as { dayDefaultMigratedV5?: boolean }).dayDefaultMigratedV5);
+            const migratedDay = Boolean((saved as { dayDefaultMigratedV6?: boolean }).dayDefaultMigratedV6);
             setSettings((prev) => ({
               ...prev,
               ...saved.settings,
@@ -617,7 +621,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           hudLayout,
           profile,
           botTeammateEnabled,
-          dayDefaultMigratedV5: true,
+          dayDefaultMigratedV6: true,
           updatedAt: nowIso,
         }),
       );
@@ -1914,13 +1918,17 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
   return (
     <main
-      className="relative h-screen w-screen overflow-hidden bg-[#06090f]"
+      className="relative h-screen w-screen overflow-hidden bg-[#c4ddf4]"
       data-flow={flowState}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Immediate painted backdrop prevents any black screen while WebGL compiles frame 1 */}
+      {/* Immediate painted daylight backdrop prevents any dark screen while WebGL compiles frame 1 */}
       <MatchBackdrop
-        imageSrc={MAP_THEMES[mapThemeId]?.loadingImage || '/images/hero_loading_keyart.jpg'}
+        imageSrc={
+          flowState === 'playing' || flowState === 'match_loading'
+            ? MAP_THEMES[mapThemeId]?.loadingImage || '/images/hero_loading_keyart.jpg'
+            : '/images/hero_loading_keyart.jpg'
+        }
         hidden={webglReady}
       />
 

@@ -148,7 +148,7 @@ export function LoadingAndStartScreen({
       <div
         onClick={() => onSplashComplete?.()}
         data-testid="boot-splash-screen"
-        className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#070a10] cursor-pointer select-none"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[linear-gradient(155deg,#2c6cb8_0%,#6ba8e5_52%,#cfe6fa_100%)] cursor-pointer select-none"
       >
         <motion.div
           initial={{ opacity: 0, scale: 0.92 }}
@@ -169,7 +169,7 @@ export function LoadingAndStartScreen({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-[#1e293b]"
+      className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-[#c4ddf4]"
       data-testid={
         isMatchLoad
           ? 'match-loading-screen'
@@ -178,7 +178,7 @@ export function LoadingAndStartScreen({
             : 'boot-loading-screen'
       }
     >
-      {/* Full-bleed Atmospheric Key Art Banner */}
+      {/* Full-bleed Daylight Key Art Banner */}
       <div className="absolute inset-0">
         <Image
           src={bgImage}
@@ -186,9 +186,9 @@ export function LoadingAndStartScreen({
           fill
           priority
           referrerPolicy="no-referrer"
-          className="object-cover object-center opacity-95 scale-[1.01]"
+          className="object-cover object-center opacity-100 scale-[1.01]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/72 via-[#0f172a]/24 to-[#0f172a]/35" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#1e3a5f]/38 via-transparent to-[#bae6fd]/12" />
       </div>
 
       {/* Main Centered Content — Ultra-Clean & Modern */}
@@ -268,7 +268,7 @@ export function LoadingAndStartScreen({
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4 }}
-            className="flex w-full max-w-md flex-col items-center rounded-3xl border border-white/20 bg-[linear-gradient(155deg,rgba(22,30,48,0.88)_0%,rgba(12,18,30,0.92)_55%,rgba(8,12,22,0.96)_100%)] px-8 py-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.32),0_28px_80px_rgba(0,0,0,0.65)]"
+            className="flex w-full max-w-md flex-col items-center rounded-3xl border border-white/45 bg-[linear-gradient(155deg,rgba(20,44,78,0.68)_0%,rgba(28,58,96,0.62)_55%,rgba(16,36,64,0.74)_100%)] px-8 py-10 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.48),0_24px_64px_rgba(15,23,42,0.34)]"
           >
             <IronReignLogo size="lg" glint />
 
