@@ -53,628 +53,32 @@ import {
 import { CompanionPetRig3D, buildCompanionPet3D } from './pets3d';
 import { VehicleRig3D, buildVehicle3D } from './vehicle3d';
 import { WeaponRig3D, buildWeapon3D } from './weapons3d';
-
-// =============================================================================
-// SECTION: RENDERER POST-PROCESSING & DYNAMIC SKY SHADER
-// =============================================================================
-const CinematicFilmShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uTime: { value: 0 },
-    uGrainIntensity: { value: 0.018 },
-    uVignette: { value: 0.22 },
-    uGradeTint: { value: new THREE.Vector3(1.0, 1.0, 1.0) },
-  },
-  vertexShader: `
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D tDiffuse;
-    uniform float uTime;
-    uniform float uGrainIntensity;
-    uniform float uVignette;
-    uniform vec3 uGradeTint;
-    varying vec2 vUv;
-    float rand(vec2 co) {
-      return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
-    }
-    void main() {
-      vec4 col = texture2D(tDiffuse, vUv);
-      // Mild cinematic S-curve & per-map color grading (never crushes blacks)
-      vec3 graded = mix(col.rgb, col.rgb * col.rgb * (3.0 - 2.0 * col.rgb), 0.14) * uGradeTint;
-      float grain = (rand(vUv + fract(uTime * 0.37)) - 0.5) * uGrainIntensity;
-      vec2 dist = (vUv - 0.5) * 1.414;
-      float vig = clamp(1.0 - dot(dist, dist) * uVignette, 0.55, 1.0);
-      col.rgb = max(vec3(0.0), (graded + grain) * vig);
-      gl_FragColor = col;
-    }
-  `,
-};
-
-interface ResolvedLightingProfile {
-  skyTop: string;
-  skyMid: string;
-  skyHorizon: string;
-  fogColor: string;
-  fogDensity: number;
-  sunColor: string;
-  sunIntensity: number;
-  sunElevation: number;
-  sunAzimuth: number;
-  fillColor: string;
-  fillIntensity: number;
-  hemiSky: string;
-  hemiGround: string;
-  hemiIntensity: number;
-  ambientColor: string;
-  ambientIntensity: number;
-  rimColor: string;
-  rimIntensity: number;
-  exposure: number;
-  bloomStrength: number;
-  bloomThreshold: number;
-  hasStars: boolean;
-  auroraEnabled: boolean;
-  rainIntensity: number;
-  envIntensity: number;
-}
-
-/**
- * Resolves clean, evenly distributed PBR lighting for every map in BOTH Day Mode and Night Mode.
- * Eliminates dark/muddy shadows and harsh colored aura washes while preserving each arena's distinct atmosphere.
- */
-function resolveLightingProfile(mapThemeId: MapThemeId, timeOfDay: TimeOfDayMode): ResolvedLightingProfile {
-  const theme = MAP_THEMES[mapThemeId] || MAP_THEMES.tokyo;
-
-  if (timeOfDay === 'day') {
-    const dayOverrides: Record<
-      MapThemeId,
-      Partial<ResolvedLightingProfile>
-    > = {
-      tokyo: {
-        skyTop: '#2c6cb8',
-        skyMid: '#6ba8e5',
-        skyHorizon: '#cfe6fa',
-        fogColor: '#c4ddf4',
-        fogDensity: 0.0022,
-        sunColor: '#fff6e6',
-        sunIntensity: 2.45,
-        sunElevation: 0.78,
-        sunAzimuth: 0.65,
-        fillColor: '#dbeafe',
-        fillIntensity: 1.05,
-        hemiSky: '#d8ecff',
-        hemiGround: '#6c7785',
-        hemiIntensity: 1.45,
-        ambientColor: '#e8f1fa',
-        ambientIntensity: 0.36,
-        exposure: 1.08,
-        rainIntensity: 0.12,
-      },
-      cyberpunk: {
-        skyTop: '#3162a8',
-        skyMid: '#709bd6',
-        skyHorizon: '#d4e2f4',
-        fogColor: '#c6d6eb',
-        fogDensity: 0.0024,
-        sunColor: '#fff4e4',
-        sunIntensity: 2.38,
-        sunElevation: 0.72,
-        sunAzimuth: 0.92,
-        fillColor: '#dbeafe',
-        fillIntensity: 1.08,
-        hemiSky: '#d5e6fc',
-        hemiGround: '#6d7588',
-        hemiIntensity: 1.42,
-        ambientColor: '#e6effa',
-        ambientIntensity: 0.38,
-        exposure: 1.08,
-        rainIntensity: 0,
-      },
-      jungle: {
-        skyTop: '#2678b5',
-        skyMid: '#6ab8d8',
-        skyHorizon: '#d8efe4',
-        fogColor: '#c8e4d8',
-        fogDensity: 0.0023,
-        sunColor: '#fff5dc',
-        sunIntensity: 2.52,
-        sunElevation: 0.84,
-        sunAzimuth: 0.48,
-        fillColor: '#e0f5ec',
-        fillIntensity: 1.05,
-        hemiSky: '#dcf6ec',
-        hemiGround: '#677d64',
-        hemiIntensity: 1.48,
-        ambientColor: '#eaf6f0',
-        ambientIntensity: 0.36,
-        exposure: 1.07,
-        rainIntensity: 0,
-      },
-      classic: {
-        skyTop: '#4a729c',
-        skyMid: '#8aa9c4',
-        skyHorizon: '#dce4ea',
-        fogColor: '#cfd8df',
-        fogDensity: 0.0028,
-        sunColor: '#fff4e2',
-        sunIntensity: 2.32,
-        sunElevation: 0.66,
-        sunAzimuth: 0.82,
-        fillColor: '#e2ebf4',
-        fillIntensity: 1.12,
-        hemiSky: '#dbe7f2',
-        hemiGround: '#7b7a72',
-        hemiIntensity: 1.44,
-        ambientColor: '#eef2f5',
-        ambientIntensity: 0.38,
-        exposure: 1.06,
-        rainIntensity: 0,
-      },
-      indian: {
-        skyTop: '#2d72b8',
-        skyMid: '#7cb4df',
-        skyHorizon: '#f5dfc0',
-        fogColor: '#ebd7ba',
-        fogDensity: 0.0022,
-        sunColor: '#ffeed2',
-        sunIntensity: 2.58,
-        sunElevation: 0.64,
-        sunAzimuth: 0.56,
-        fillColor: '#e0ecfa',
-        fillIntensity: 1.02,
-        hemiSky: '#e8f1fb',
-        hemiGround: '#8c775c',
-        hemiIntensity: 1.45,
-        ambientColor: '#f7efe3',
-        ambientIntensity: 0.35,
-        exposure: 1.06,
-        rainIntensity: 0,
-      },
-    };
-    const d = dayOverrides[mapThemeId] || dayOverrides.tokyo;
-    return {
-      skyTop: d.skyTop ?? theme.skyTop,
-      skyMid: d.skyMid ?? theme.skyMid,
-      skyHorizon: d.skyHorizon ?? theme.skyHorizon,
-      fogColor: d.fogColor ?? theme.fogColor,
-      fogDensity: d.fogDensity ?? 0.0023,
-      sunColor: d.sunColor ?? '#fff5e4',
-      sunIntensity: d.sunIntensity ?? 2.45,
-      sunElevation: d.sunElevation ?? 0.76,
-      sunAzimuth: d.sunAzimuth ?? 0.65,
-      fillColor: d.fillColor ?? '#dbeafe',
-      fillIntensity: d.fillIntensity ?? 1.06,
-      hemiSky: d.hemiSky ?? '#d8ecff',
-      hemiGround: d.hemiGround ?? '#6c7785',
-      hemiIntensity: d.hemiIntensity ?? 1.45,
-      ambientColor: d.ambientColor ?? '#eaf1f8',
-      ambientIntensity: d.ambientIntensity ?? 0.36,
-      rimColor: '#e2ecf8',
-      rimIntensity: 0.38,
-      exposure: d.exposure ?? 1.08,
-      bloomStrength: 0.08,
-      bloomThreshold: 0.96,
-      hasStars: false,
-      auroraEnabled: false,
-      rainIntensity: d.rainIntensity ?? 0,
-      envIntensity: 0.82,
-    };
-  }
-
-  // Balanced, clearly readable Night Mode — evenly lit moonlit visibility with zero pitch-black shadows or aura glare
-  const nightOverrides: Record<MapThemeId, Partial<ResolvedLightingProfile>> = {
-    tokyo: {
-      skyTop: '#0d182b',
-      skyMid: '#1b2e4d',
-      skyHorizon: '#31496c',
-      fogColor: '#253957',
-      rainIntensity: 0.68,
-    },
-    cyberpunk: {
-      skyTop: '#10192f',
-      skyMid: '#1e2c4f',
-      skyHorizon: '#344770',
-      fogColor: '#27375a',
-      rainIntensity: 0.15,
-    },
-    jungle: {
-      skyTop: '#0d1c2b',
-      skyMid: '#19344a',
-      skyHorizon: '#2f5268',
-      fogColor: '#244154',
-      rainIntensity: 0,
-    },
-    classic: {
-      skyTop: '#131d2c',
-      skyMid: '#243448',
-      skyHorizon: '#3d4f63',
-      fogColor: '#2e3e52',
-      rainIntensity: 0,
-    },
-    indian: {
-      skyTop: '#111b30',
-      skyMid: '#223352',
-      skyHorizon: '#3e4e6e',
-      fogColor: '#2f3e59',
-      rainIntensity: 0,
-    },
-  };
-  const n = nightOverrides[mapThemeId] || nightOverrides.tokyo;
-  return {
-    skyTop: n.skyTop ?? '#0f1a2e',
-    skyMid: n.skyMid ?? '#1d304e',
-    skyHorizon: n.skyHorizon ?? '#334b6d',
-    fogColor: n.fogColor ?? '#263a58',
-    fogDensity: 0.0028,
-    sunColor: '#dcecff',
-    sunIntensity: 1.62,
-    sunElevation: 0.62,
-    sunAzimuth: 0.74,
-    fillColor: '#b7cee8',
-    fillIntensity: 0.98,
-    hemiSky: '#8db4e0',
-    hemiGround: '#4a586d',
-    hemiIntensity: 1.28,
-    ambientColor: '#c8daf0',
-    ambientIntensity: 0.44,
-    rimColor: '#cfe2f8',
-    rimIntensity: 0.42,
-    exposure: 1.14,
-    bloomStrength: 0.14,
-    bloomThreshold: 0.93,
-    hasStars: true,
-    auroraEnabled: false,
-    rainIntensity: n.rainIntensity ?? 0,
-    envIntensity: 0.72,
-  };
-}
-
-function createDynamicSkyMaterial(profile: ResolvedLightingProfile): THREE.ShaderMaterial {
-  const elev = profile.sunElevation;
-  const azim = profile.sunAzimuth;
-  const sunDir = new THREE.Vector3(
-    Math.cos(elev) * Math.sin(azim),
-    Math.sin(elev),
-    -Math.cos(elev) * Math.cos(azim),
-  ).normalize();
-
-  return new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: {
-      uSkyTop: { value: new THREE.Color(profile.skyTop) },
-      uSkyMid: { value: new THREE.Color(profile.skyMid) },
-      uSkyHorizon: { value: new THREE.Color(profile.skyHorizon) },
-      uFogColor: { value: new THREE.Color(profile.fogColor) },
-      uSunColor: { value: new THREE.Color(profile.sunColor) },
-      uSunDir: { value: sunDir },
-      uTime: { value: 0 },
-      uTimeOfDayShift: { value: 0 },
-      uHasStars: { value: profile.hasStars ? 1.0 : 0.0 },
-      uAurora: { value: profile.auroraEnabled ? 1.0 : 0.0 },
-    },
-    vertexShader: `
-      varying vec3 vWorldDir;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldDir = normalize(position);
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uSkyTop;
-      uniform vec3 uSkyMid;
-      uniform vec3 uSkyHorizon;
-      uniform vec3 uFogColor;
-      uniform vec3 uSunColor;
-      uniform vec3 uSunDir;
-      uniform float uTime;
-      uniform float uTimeOfDayShift;
-      uniform float uHasStars;
-      uniform float uAurora;
-      varying vec3 vWorldDir;
-
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float noise2(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float amp = 0.55;
-        for (int i = 0; i < 2; i++) {
-          v += amp * noise2(p);
-          p *= 2.09;
-          amp *= 0.45;
-        }
-        return v;
-      }
-
-      void main() {
-        vec3 dir = normalize(vWorldDir);
-        float h = clamp(dir.y, -0.25, 1.0);
-
-        vec3 horizonTint = mix(uSkyHorizon, uSunColor * 0.78, uTimeOfDayShift * 0.14);
-        vec3 col = mix(uFogColor, horizonTint, smoothstep(-0.12, 0.08, h));
-        col = mix(col, uSkyMid, smoothstep(0.06, 0.38, h));
-        col = mix(col, uSkyTop, smoothstep(0.32, 0.88, h));
-
-        // Clean natural sun / moon disc without overpowering haze aura
-        vec3 sDir = normalize(uSunDir);
-        float sunDot = max(dot(dir, sDir), 0.0);
-        float sunHalo = pow(sunDot, 20.0) * 0.18 + pow(sunDot, 128.0) * 0.38;
-        float sunDisc = smoothstep(0.9988, 0.9995, sunDot) * 1.15;
-        col += uSunColor * (sunHalo + sunDisc) * smoothstep(-0.06, 0.14, h);
-
-        // Soft realistic drifting clouds
-        if (h > 0.02) {
-          vec2 cloudUv = dir.xz / (h + 0.24) * 1.32 + vec2(uTime * 0.007, uTime * 0.003);
-          float c = fbm(cloudUv);
-          float cloudMask = smoothstep(0.48, 0.78, c) * smoothstep(0.02, 0.22, h) * smoothstep(0.95, 0.45, h);
-          vec3 cloudCol = mix(uSkyMid * 1.18, vec3(0.95, 0.97, 1.0), uHasStars > 0.5 ? 0.15 : 0.65);
-          col = mix(col, cloudCol, cloudMask * (uHasStars > 0.5 ? 0.28 : 0.46));
-        }
-
-        // Crisp twinkling starfield in Night Mode
-        if (uHasStars > 0.5 && h > 0.08) {
-          vec2 starGrid = floor(dir.xz / (h + 0.18) * 95.0);
-          float rnd = hash21(starGrid);
-          if (rnd > 0.992) {
-            float twinkle = 0.65 + 0.35 * sin(uTime * 2.4 + rnd * 90.0);
-            col += vec3(0.86, 0.93, 1.0) * twinkle * smoothstep(0.08, 0.42, h) * 0.72;
-          }
-        }
-
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
-  });
-}
-
-/**
- * Fast pre-baked procedural equirectangular sky texture for software WebGL fallback
- */
-function createSoftwareSkyTexture(profile: ResolvedLightingProfile): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, profile.skyTop);
-  grad.addColorStop(0.45, profile.skyMid);
-  grad.addColorStop(0.74, profile.skyHorizon);
-  grad.addColorStop(1, profile.fogColor);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
-
-  // Crisp soft daytime/nighttime cumulus clouds
-  ctx.fillStyle = profile.hasStars ? 'rgba(180, 205, 235, 0.12)' : 'rgba(255, 255, 255, 0.36)';
-  for (let i = 0; i < 18; i++) {
-    const cx = ((i * 79 + 34) % 480) + 16;
-    const cy = 58 + ((i * 29) % 72);
-    const rx = 28 + (i % 4) * 14;
-    const ry = 8 + (i % 3) * 4;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Twinkling starfield in Night Mode
-  if (profile.hasStars) {
-    ctx.fillStyle = 'rgba(225, 240, 255, 0.85)';
-    for (let i = 0; i < 110; i++) {
-      const sx = (i * 97.3) % 512;
-      const sy = (i * 43.1) % 135;
-      const r = i % 5 === 0 ? 1.3 : 0.8;
-      ctx.beginPath();
-      ctx.arc(sx, sy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // Clean sun / moon disc
-  const sunX = 180;
-  const sunY = Math.max(40, 168 - profile.sunElevation * 110);
-  const sGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, 36);
-  sGrad.addColorStop(0, '#ffffff');
-  sGrad.addColorStop(0.28, profile.sunColor);
-  sGrad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = sGrad;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, 36, 0, Math.PI * 2);
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createProceduralFacadeTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = '#d4d8de';
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Subtle architectural concrete/masonry block variation
-  const rows = 8;
-  const cols = 4;
-  const rw = 256 / cols;
-  const rh = 256 / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let col = 0; col < cols; col++) {
-      const shade = 204 + (((r * 19 + col * 37) % 19) - 9);
-      ctx.fillStyle = `rgb(${shade}, ${shade + 2}, ${shade + 4})`;
-      const offsetX = (r % 2) * (rw * 0.5);
-      ctx.fillRect((col * rw + offsetX) % 256, r * rh, rw - 2, rh - 2);
-    }
-  }
-  // Fine architectural expansion joints
-  ctx.strokeStyle = 'rgba(40, 46, 54, 0.24)';
-  ctx.lineWidth = 2;
-  for (let r = 0; r <= rows; r++) {
-    ctx.beginPath();
-    ctx.moveTo(0, r * rh);
-    ctx.lineTo(256, r * rh);
-    ctx.stroke();
-  }
-  for (let col = 0; col <= cols; col++) {
-    ctx.beginPath();
-    ctx.moveTo(col * rw, 0);
-    ctx.lineTo(col * rw, 256);
-    ctx.stroke();
-  }
-  // Micro weathering speckle
-  for (let i = 0; i < 420; i++) {
-    const px = (i * 73) % 256;
-    const py = (i * 139) % 256;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(24,28,34,0.09)';
-    ctx.fillRect(px, py, 2, 2);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createProceduralRoadTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = '#c8ccd2';
-  ctx.fillRect(0, 0, 256, 256);
-  // Realistic asphalt mineral aggregate speckle + subtle tire-track sheen
-  for (let i = 0; i < 1600; i++) {
-    const px = (i * 97 + 13) % 256;
-    const py = (i * 193 + 29) % 256;
-    const v = 162 + ((i * 31) % 66);
-    ctx.fillStyle = `rgb(${v},${v},${v + 2})`;
-    ctx.fillRect(px, py, 2, 2);
-  }
-  ctx.fillStyle = 'rgba(0,0,0,0.08)';
-  ctx.fillRect(46, 0, 38, 256);
-  ctx.fillRect(172, 0, 38, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 28);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createContactShadowTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0.56)');
-  grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.24)');
-  grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 128, 128);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Procedural military aviation fuselage livery texture (panel lines, rivets, stencil markings & airforce stripe)
- */
-function createAircraftLiveryTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  // Crisp light-tactical USAF air-superiority aluminum grey base
-  ctx.fillStyle = '#9aa7b6';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle weathered fuselage panel tonal variation
-  for (let y = 0; y < 512; y += 64) {
-    for (let x = 0; x < 512; x += 64) {
-      const shade = ((x * 13 + y * 7) % 15) - 7;
-      ctx.fillStyle = `rgb(${154 + shade}, ${167 + shade}, ${182 + shade})`;
-      ctx.fillRect(x + 1, y + 1, 62, 62);
-    }
-  }
-
-  // Crisp riveted aluminum skin seam lines
-  ctx.strokeStyle = 'rgba(42, 52, 66, 0.45)';
-  ctx.lineWidth = 1.5;
-  for (let y = 0; y <= 512; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(512, y);
-    ctx.stroke();
-  }
-  for (let x = 0; x <= 512; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, 512);
-    ctx.stroke();
-  }
-
-  // Rivet dots along seams
-  ctx.fillStyle = 'rgba(240, 246, 255, 0.35)';
-  for (let y = 6; y < 512; y += 64) {
-    for (let x = 8; x < 512; x += 16) {
-      ctx.fillRect(x, y, 2, 2);
-    }
-  }
-
-  // Slate-charcoal tactical belt & rescue stencil band
-  ctx.fillStyle = '#475569';
-  ctx.fillRect(0, 224, 512, 24);
-  ctx.fillStyle = '#e5a93c';
-  ctx.fillRect(0, 248, 512, 6);
-
-  // Crisp dark-slate air-force hull ID markings
-  ctx.fillStyle = '#25303f';
-  ctx.font = 'bold 28px monospace';
-  ctx.fillText('IR-130J', 42, 206);
-  ctx.fillText('IR-130J', 300, 206);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
+import {
+  CinematicFilmShader,
+  ResolvedLightingProfile,
+  createDynamicSkyMaterial,
+  createSoftwareSkyTexture,
+  resolveLightingProfile,
+} from './environmentShaders';
+import {
+  createAircraftLiveryTexture,
+  createContactShadowTexture,
+  createProceduralBloodSplatterTexture,
+  createProceduralBulletHoleTexture,
+  createProceduralFacadeTexture,
+  createProceduralGroundTexture,
+  createProceduralRoadTexture,
+  createProceduralWindowTexture,
+  createTokyoNeonSignTexture,
+  detectSoftwareWebGL,
+} from './proceduralTextures';
+import { createCityFacadeTexture } from './textures';
+import {
+  AdaptiveFpsScaler,
+  detectIsTouchPhone,
+  resolveQualityRenderProfile,
+  type QualityRenderProfile,
+} from './performanceScaler';
 
 interface BloodStreak {
   active: boolean;
@@ -778,156 +182,12 @@ export interface ShowcaseConfig {
 
 const TERRACE_POS = new THREE.Vector3(0, 7.2, 54);
 
-function detectSoftwareWebGL(): boolean {
-  if (typeof document === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    if (!gl) return true;
-    const baseRenderer = String(gl.getParameter(gl.RENDERER) || '');
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const unmasked = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
-    const combined = `${baseRenderer} ${unmasked}`;
-    if (/SwiftShader|Software|llvmpipe|Mesa|Subzero/i.test(combined)) return true;
-    if (typeof navigator !== 'undefined' && navigator.webdriver && !ext) return true;
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-function createProceduralBloodSplatterTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.clearRect(0, 0, 256, 256);
-
-  // Irregular organic arterial pool core (NOT a clean circle!)
-  const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 72);
-  grad.addColorStop(0, 'rgba(65, 4, 8, 0.96)');
-  grad.addColorStop(0.55, 'rgba(115, 8, 14, 0.88)');
-  grad.addColorStop(0.85, 'rgba(92, 6, 10, 0.55)');
-  grad.addColorStop(1, 'rgba(60, 4, 6, 0)');
-  ctx.fillStyle = grad;
-
-  ctx.beginPath();
-  for (let i = 0; i <= 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const r = 46 + Math.sin(a * 3.0) * 14 + Math.cos(a * 5.0 + 1.2) * 11 + Math.sin(a * 7.0) * 7;
-    const px = 128 + Math.cos(a) * r;
-    const py = 128 + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  // Radial satellite arterial spray streaks & fine droplets
-  for (let i = 0; i < 42; i++) {
-    const a = (i * 2.39996) % (Math.PI * 2);
-    const d = 52 + ((i * 19.7) % 62);
-    const rx = 3 + ((i * 1.7) % 8);
-    const ry = 1.6 + ((i * 0.9) % 3.5);
-    ctx.save();
-    ctx.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d);
-    ctx.rotate(a);
-    ctx.fillStyle = i % 3 === 0 ? 'rgba(90, 5, 10, 0.88)' : 'rgba(138, 10, 18, 0.78)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createProceduralGroundTexture(): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.fillStyle = '#9a9a9a';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4500; i++) {
-    const x = (i * 59.3) % 256;
-    const y = (i * 131.7) % 256;
-    const v = 120 + ((i * 37) % 55);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 36);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createProceduralBulletHoleTexture(surface: 'metal' | 'concrete'): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
-  const ctx = c.getContext('2d');
-  if (!ctx) return null;
-  ctx.clearRect(0, 0, 128, 128);
-
-  // Outer blast scorch halo
-  const halo = ctx.createRadialGradient(64, 64, 10, 64, 64, 58);
-  halo.addColorStop(0, 'rgba(10, 10, 12, 0.98)');
-  halo.addColorStop(0.35, surface === 'metal' ? 'rgba(42, 46, 54, 0.85)' : 'rgba(68, 64, 58, 0.78)');
-  halo.addColorStop(0.72, 'rgba(24, 22, 20, 0.35)');
-  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(64, 64, 58, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Radial fracture / bent metal jagged fissures
-  ctx.strokeStyle = surface === 'metal' ? 'rgba(210, 220, 232, 0.62)' : 'rgba(30, 28, 25, 0.75)';
-  ctx.lineWidth = surface === 'metal' ? 2.2 : 1.8;
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * Math.PI * 2 + (i % 2) * 0.18;
-    const len = 26 + ((i * 17) % 24);
-    ctx.beginPath();
-    ctx.moveTo(64 + Math.cos(a) * 14, 64 + Math.sin(a) * 14);
-    ctx.lineTo(64 + Math.cos(a + 0.08) * (len * 0.65), 64 + Math.sin(a + 0.08) * (len * 0.65));
-    ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
-    ctx.stroke();
-  }
-
-  // Deep impact cavity core
-  ctx.fillStyle = '#050507';
-  ctx.beginPath();
-  for (let i = 0; i <= 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    const r = 14 + Math.sin(a * 5) * 3.5;
-    const px = 64 + Math.cos(a) * r;
-    const py = 64 + Math.sin(a) * r;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 export class OpenWorldSceneRenderer {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
   public readonly camera: THREE.PerspectiveCamera;
   public readonly isSoftwareGl: boolean;
+  public readonly isTouchPhone: boolean;
 
   private container: HTMLElement;
   private pmremGenerator: THREE.PMREMGenerator | null = null;
@@ -961,7 +221,8 @@ export class OpenWorldSceneRenderer {
   private vehicleHeadlightSpot: THREE.SpotLight | null = null;
   private interiorBlend = 0;
   private currentMapThemeId: MapThemeId = 'tokyo';
-  private timeOfDay: TimeOfDayMode = 'day';
+  private timeOfDay: TimeOfDayMode = 'night';
+  private lastEnvKey = '';
   private shadowFrustumHalf = 54;
   private shadowMapRes = 1024;
   private flickeringLights: Array<{ light: THREE.PointLight; baseIntensity: number; phase: number; speed: number }> = [];
@@ -974,6 +235,11 @@ export class OpenWorldSceneRenderer {
   private bloodSplatterTex: THREE.CanvasTexture | null;
   private bulletHoleMetalTex: THREE.CanvasTexture | null;
   private bulletHoleConcreteTex: THREE.CanvasTexture | null;
+  private windowWarmTex: THREE.CanvasTexture | null;
+  private windowCoolTex: THREE.CanvasTexture | null;
+  private tokyoFacadeCoolTex: THREE.CanvasTexture | null = null;
+  private tokyoFacadeWarmTex: THREE.CanvasTexture | null = null;
+  private tokyoNeonTextures: THREE.CanvasTexture[] = [];
   private showcaseContactShadows: THREE.Mesh[] = [];
   private bulletHoleGroup = new THREE.Group();
   private worldBulletHoles: THREE.Mesh[] = [];
@@ -981,12 +247,13 @@ export class OpenWorldSceneRenderer {
   private skyTrafficMeshes: Array<{ mesh: THREE.Mesh; speed: number; baseZ: number; dir: number }> = [];
   private smokePlumes: Array<{ mesh: THREE.Mesh; baseY: number; phase: number }> = [];
 
-  // GPU Post-Processing (strictly bypassed on software WebGL)
   private composer: EffectComposer | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private filmPass: ShaderPass | null = null;
   private postProcessingEnabled = false;
   private qualityTier: GraphicsQualityTier = 'auto';
+  private adaptiveScaler: AdaptiveFpsScaler;
+  private activeProfile: QualityRenderProfile;
 
   // 360° Holographic Inspection Pedestal (for Armory Weapons & Cybernetic Implants)
   private holoPedestalGroup = new THREE.Group();
@@ -1086,32 +353,41 @@ export class OpenWorldSceneRenderer {
   private tmpQuat = new THREE.Quaternion();
   private tmpScale = new THREE.Vector3();
   private tmpUp = new THREE.Vector3(0, 1, 0);
+  private tmpForward = new THREE.Vector3(0, 0, 1);
   private tmpDir = new THREE.Vector3();
   private tmpColor = new THREE.Color();
+  private readonly rainSlantQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, 0.06));
 
   constructor(container: HTMLElement) {
     this.container = container;
     this.isSoftwareGl = detectSoftwareWebGL();
+    this.isTouchPhone = detectIsTouchPhone();
+    this.adaptiveScaler = new AdaptiveFpsScaler({
+      tier: 'auto',
+      isTouchPhone: this.isTouchPhone,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    const initialDpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    this.activeProfile = resolveQualityRenderProfile(this.adaptiveScaler.getLevel(), {
+      deviceDpr: initialDpr,
+      isTouchPhone: this.isTouchPhone,
+      isSoftwareGl: this.isSoftwareGl,
+    });
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.isTouchPhone,
       powerPreference: 'high-performance',
       alpha: false,
       preserveDrawingBuffer: this.isSoftwareGl,
     });
-    const isTouchPhone =
-      typeof window !== 'undefined' &&
-      (/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '') ||
-        (window.matchMedia?.('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 620));
-    const maxDpr = this.isSoftwareGl ? 0.55 : isTouchPhone ? 1.4 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
+    this.renderer.setPixelRatio(this.activeProfile.pixelRatio);
     this.renderer.setSize(container.clientWidth || 1280, container.clientHeight || 720);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.2;
     this.renderer.setClearColor('#131b2b', 1);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    if (!this.isSoftwareGl) {
+    this.renderer.shadowMap.enabled = this.activeProfile.shadowsEnabled;
+    if (this.activeProfile.shadowsEnabled) {
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     }
 
@@ -1142,6 +418,23 @@ export class OpenWorldSceneRenderer {
     this.bloodSplatterTex = createProceduralBloodSplatterTexture();
     this.bulletHoleMetalTex = createProceduralBulletHoleTexture('metal');
     this.bulletHoleConcreteTex = createProceduralBulletHoleTexture('concrete');
+    this.windowWarmTex = createProceduralWindowTexture(true);
+    this.windowCoolTex = createProceduralWindowTexture(false);
+    if (typeof document !== 'undefined') {
+      this.tokyoFacadeCoolTex = createCityFacadeTexture(false);
+      this.tokyoFacadeWarmTex = createCityFacadeTexture(true);
+      this.tokyoFacadeCoolTex.repeat.set(2, 5);
+      this.tokyoFacadeWarmTex.repeat.set(2, 5);
+      const neonSpecs: Array<[string, string, string]> = [
+        ['東京夜', '#ff3b7f', '#1a0a16'],
+        ['ネオン', '#22e3ff', '#071824'],
+        ['鉄の王', '#fbbf24', '#1b1407'],
+        ['新宿街', '#a78bfa', '#130c24'],
+      ];
+      this.tokyoNeonTextures = neonSpecs
+        .map(([lbl, accent, bg]) => createTokyoNeonSignTexture(lbl, accent, bg))
+        .filter((t): t is THREE.CanvasTexture => t !== null);
+    }
 
     this.setupLights();
     this.scene.add(this.worldGroup);
@@ -1157,7 +450,8 @@ export class OpenWorldSceneRenderer {
     this.showcaseGroup.add(this.holoPedestalGroup);
     this.showcaseGroup.add(this.showcaseSubject);
 
-    if (!this.isSoftwareGl) {
+    // Skip multi-pass bloom & film composer on Android phones and software WebGL for high FPS & lower GPU RAM
+    if (!this.isSoftwareGl && !this.isTouchPhone) {
       const w = container.clientWidth || 1280;
       const h = container.clientHeight || 720;
       this.composer = new EffectComposer(this.renderer);
@@ -1166,7 +460,7 @@ export class OpenWorldSceneRenderer {
       this.composer.addPass(this.bloomPass);
       this.filmPass = new ShaderPass(CinematicFilmShader);
       this.composer.addPass(this.filmPass);
-      this.postProcessingEnabled = true;
+      this.postProcessingEnabled = this.activeProfile.postProcessingEnabled;
     }
 
     this.planeGroup = this.buildC130Transport();
@@ -1175,15 +469,17 @@ export class OpenWorldSceneRenderer {
     this.extractBeacon = this.buildExtractionBeacon();
     this.worldGroup.add(this.extractBeacon);
 
-    // Instanced Volumetric Blood Streaks (elongated arterial sprays)
-    const maxBlood = this.isSoftwareGl ? 64 : 280;
+    // Instanced Volumetric Blood Streaks (scaled pool for mobile phones)
+    const maxBlood = this.isSoftwareGl ? 64 : this.isTouchPhone ? 112 : 280;
     const bloodGeo = new THREE.BoxGeometry(0.032, 0.032, 0.24);
-    const bloodMat = new THREE.MeshPhysicalMaterial({
-      color: '#7a060e',
-      roughness: 0.16,
-      metalness: 0.08,
-      clearcoat: 0.85,
-    });
+    const bloodMat = this.isTouchPhone || this.isSoftwareGl
+      ? new THREE.MeshStandardMaterial({ color: '#7a060e', roughness: 0.24, metalness: 0.12 })
+      : new THREE.MeshPhysicalMaterial({
+          color: '#7a060e',
+          roughness: 0.16,
+          metalness: 0.08,
+          clearcoat: 0.85,
+        });
     this.bloodMesh = new THREE.InstancedMesh(bloodGeo, bloodMat, maxBlood);
     this.bloodMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.bloodMesh.frustumCulled = false;
@@ -1206,12 +502,13 @@ export class OpenWorldSceneRenderer {
     }
 
     // Instanced Brass Shell Casings
+    const maxShells = this.isTouchPhone || this.isSoftwareGl ? 40 : 80;
     const shellGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.048, 6);
     const shellMat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.28, metalness: 0.88 });
-    this.shellMesh = new THREE.InstancedMesh(shellGeo, shellMat, 80);
+    this.shellMesh = new THREE.InstancedMesh(shellGeo, shellMat, maxShells);
     this.shellMesh.frustumCulled = false;
     this.scene.add(this.shellMesh);
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < maxShells; i++) {
       this.shellCasings.push({
         active: false,
         x: 0,
@@ -1231,23 +528,26 @@ export class OpenWorldSceneRenderer {
     }
 
     // Instanced Impact Sparks
+    const maxSparks = this.isTouchPhone || this.isSoftwareGl ? 48 : 96;
     const sparkGeo = new THREE.BoxGeometry(0.024, 0.024, 0.22);
     const sparkMat = new THREE.MeshBasicMaterial({ color: '#ffd166' });
-    this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, 96);
+    this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, maxSparks);
     this.sparkMesh.frustumCulled = false;
     this.scene.add(this.sparkMesh);
-    for (let i = 0; i < 96; i++) {
+    for (let i = 0; i < maxSparks; i++) {
       this.sparks.push({ active: false, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.4 });
       this.hideInstance(this.sparkMesh, i);
     }
 
-    // Instanced 3D Falling Rain Streaks
-    const rainCount = this.isSoftwareGl ? 110 : 620;
-    const rainGeo = new THREE.CylinderGeometry(0.008, 0.004, 1.35, 4);
+    // Instanced 3D Falling Rain Streaks (crisper on desktop PC, lighter pool on Android phones)
+    const rainCount = this.isSoftwareGl ? 110 : this.isTouchPhone ? 240 : 680;
+    const rainGeo = this.isTouchPhone || this.isSoftwareGl
+      ? new THREE.CylinderGeometry(0.0085, 0.004, 1.5, 4)
+      : new THREE.CylinderGeometry(0.011, 0.005, 1.95, 4);
     const rainMat = new THREE.MeshBasicMaterial({
-      color: '#cfe4ff',
+      color: '#dbeeff',
       transparent: true,
-      opacity: 0.34,
+      opacity: this.isTouchPhone || this.isSoftwareGl ? 0.36 : 0.44,
       depthWrite: false,
     });
     this.rainMesh = new THREE.InstancedMesh(rainGeo, rainMat, rainCount);
@@ -1264,8 +564,8 @@ export class OpenWorldSceneRenderer {
     }
 
     // Instanced Expanding Concentric Water Puddle Ripples!
-    const rippleCount = this.isSoftwareGl ? 36 : 96;
-    const rippleGeo = new THREE.RingGeometry(0.76, 1.0, 18);
+    const rippleCount = this.isSoftwareGl ? 36 : this.isTouchPhone ? 44 : 96;
+    const rippleGeo = new THREE.RingGeometry(0.76, 1.0, this.isTouchPhone ? 12 : 18);
     rippleGeo.rotateX(-Math.PI / 2);
     const rippleMat = new THREE.MeshBasicMaterial({
       color: '#b8dcff',
@@ -1319,33 +619,33 @@ export class OpenWorldSceneRenderer {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Balanced opposing directional bounce fill so shaded surfaces stay evenly readable in Day & Night
-    this.fillLight = new THREE.DirectionalLight('#dbeafe', 1.05);
+    // Balanced opposing directional bounce fill so shaded surfaces stay readable without washing out armor depth
+    this.fillLight = new THREE.DirectionalLight('#9bc4f0', 0.85);
     this.fillLight.position.set(-72, 64, -58);
     this.scene.add(this.fillLight);
 
-    this.hemiLight = new THREE.HemisphereLight('#d8ecff', '#6c7785', 1.45);
+    this.hemiLight = new THREE.HemisphereLight('#7ab0ea', '#425570', 1.00);
     this.scene.add(this.hemiLight);
 
-    this.ambientLight = new THREE.AmbientLight('#eaf1f8', 0.36);
+    this.ambientLight = new THREE.AmbientLight('#a8c6e8', 0.28);
     this.scene.add(this.ambientLight);
 
-    // Subtle neutral separation rim (zero magenta/neon aura tint!)
-    this.rimLight = new THREE.DirectionalLight('#e2ecf8', 0.38);
+    // Crisp opposing silhouette rim light carving hero shoulders, helmet, and pet wings
+    this.rimLight = new THREE.DirectionalLight('#7dd3fc', 1.70);
     this.rimLight.position.set(-55, 42, -68);
     this.scene.add(this.rimLight);
 
-    // Clean neutral studio 3-point fill rig for Lobby / 360° Universe Showcase (enabled on all tiers, zero colored aura cones)
-    this.terraceFillLight = new THREE.PointLight('#fffaf2', 26, 28, 1.15);
-    this.terraceFillLight.position.set(TERRACE_POS.x + 2.8, TERRACE_POS.y + 3.1, TERRACE_POS.z + 5.2);
+    // Cinematic warm-key / cool-cyan opposing showcase 3-point rig for Lobby & 360° Inspection
+    this.terraceFillLight = new THREE.PointLight('#ffdcb3', 26, 30, 1.18);
+    this.terraceFillLight.position.set(TERRACE_POS.x + 4.4, TERRACE_POS.y + 3.4, TERRACE_POS.z + 5.2);
     this.scene.add(this.terraceFillLight);
 
-    this.terraceCoolFillLight = new THREE.PointLight('#eef6ff', 18, 24, 1.2);
-    this.terraceCoolFillLight.position.set(TERRACE_POS.x - 3.6, TERRACE_POS.y + 2.5, TERRACE_POS.z + 4.4);
+    this.terraceCoolFillLight = new THREE.PointLight('#8fd0ff', 14, 26, 1.2);
+    this.terraceCoolFillLight.position.set(TERRACE_POS.x - 4.4, TERRACE_POS.y + 2.6, TERRACE_POS.z + 4.0);
     this.scene.add(this.terraceCoolFillLight);
 
-    this.terraceRimLight = new THREE.PointLight('#f8fafc', 16, 22, 1.25);
-    this.terraceRimLight.position.set(TERRACE_POS.x - 0.8, TERRACE_POS.y + 3.8, TERRACE_POS.z - 3.6);
+    this.terraceRimLight = new THREE.PointLight('#67e8f9', 34, 24, 1.12);
+    this.terraceRimLight.position.set(TERRACE_POS.x - 0.6, TERRACE_POS.y + 3.4, TERRACE_POS.z - 3.6);
     this.scene.add(this.terraceRimLight);
 
     // Pooled Dynamic Muzzle Flash Light (always active, zero runtime allocations)
@@ -1353,8 +653,8 @@ export class OpenWorldSceneRenderer {
     this.scene.add(this.muzzleFlashLight);
 
     if (!this.isSoftwareGl) {
-      this.terraceSpotLight = new THREE.SpotLight('#ffffff', 16, 20, Math.PI * 0.28, 0.65, 1.2);
-      this.terraceSpotLight.position.set(TERRACE_POS.x, TERRACE_POS.y + 7.2, TERRACE_POS.z + 0.6);
+      this.terraceSpotLight = new THREE.SpotLight('#e8f3ff', 16, 24, Math.PI * 0.30, 0.62, 1.18);
+      this.terraceSpotLight.position.set(TERRACE_POS.x + 0.8, TERRACE_POS.y + 7.6, TERRACE_POS.z + 1.8);
       this.terraceSpotLight.target.position.set(TERRACE_POS.x, TERRACE_POS.y + 0.9, TERRACE_POS.z);
       this.scene.add(this.terraceSpotLight, this.terraceSpotLight.target);
 
@@ -1376,6 +676,11 @@ export class OpenWorldSceneRenderer {
    */
   private rebuildMapEnvironment(profile: ResolvedLightingProfile) {
     if (!this.pmremGenerator) return;
+    const envKey = `${this.currentMapThemeId}:${this.timeOfDay}`;
+    if (this.lastEnvKey === envKey && this.envRT) {
+      this.scene.environmentIntensity = profile.envIntensity;
+      return;
+    }
     try {
       const envScene = new THREE.Scene();
       envScene.background = new THREE.Color(profile.skyMid);
@@ -1398,6 +703,13 @@ export class OpenWorldSceneRenderer {
       fillCard.lookAt(0, 0, 0);
       envScene.add(fillCard);
 
+      const rimCardGeo = new THREE.PlaneGeometry(18, 6);
+      const rimCardMat = new THREE.MeshBasicMaterial({ color: profile.rimColor, side: THREE.DoubleSide });
+      const rimCard = new THREE.Mesh(rimCardGeo, rimCardMat);
+      rimCard.position.set(0, 6, -13);
+      rimCard.lookAt(0, 0, 0);
+      envScene.add(rimCard);
+
       const groundCardGeo = new THREE.PlaneGeometry(24, 24);
       const groundCardMat = new THREE.MeshBasicMaterial({ color: profile.hemiGround, side: THREE.DoubleSide });
       const groundCard = new THREE.Mesh(groundCardGeo, groundCardMat);
@@ -1410,6 +722,7 @@ export class OpenWorldSceneRenderer {
       this.envRT = nextRT;
       this.scene.environment = this.envRT.texture;
       this.scene.environmentIntensity = profile.envIntensity;
+      this.lastEnvKey = envKey;
 
       domeGeo.dispose();
       domeMat.dispose();
@@ -1417,6 +730,8 @@ export class OpenWorldSceneRenderer {
       keyCardMat.dispose();
       fillCardGeo.dispose();
       fillCardMat.dispose();
+      rimCardGeo.dispose();
+      rimCardMat.dispose();
       groundCardGeo.dispose();
       groundCardMat.dispose();
     } catch {
@@ -1505,26 +820,32 @@ export class OpenWorldSceneRenderer {
   private setShowcaseStudioMode(enabled: boolean, _timeSec: number) {
     const profile = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
     const isNight = this.timeOfDay === 'night';
-    this.terraceFillLight.intensity = enabled ? (isNight ? 36 : 28) : 0;
-    this.terraceFillLight.color.set('#fff6e8');
+    this.terraceFillLight.intensity = enabled ? (isNight ? 26 : 20) : 0;
+    this.terraceFillLight.color.set(isNight ? '#ffdcb3' : '#fff6e8');
     if (this.terraceCoolFillLight) {
-      this.terraceCoolFillLight.intensity = enabled ? (isNight ? 24 : 18) : 0;
-      this.terraceCoolFillLight.color.set('#dbeeff');
+      this.terraceCoolFillLight.intensity = enabled ? (isNight ? 14 : 12) : 0;
+      this.terraceCoolFillLight.color.set(isNight ? '#8fd0ff' : '#dceeff');
     }
     if (this.terraceRimLight) {
-      this.terraceRimLight.intensity = enabled ? (isNight ? 26 : 22) : 0;
-      this.terraceRimLight.color.set('#f8fafc');
+      this.terraceRimLight.intensity = enabled ? (isNight ? 34 : 20) : 0;
+      this.terraceRimLight.color.set(isNight ? '#67e8f9' : '#f8fafc');
     }
-    if (this.terraceSpotLight) this.terraceSpotLight.intensity = enabled ? (isNight ? 22 : 16) : 0;
+    if (this.terraceSpotLight) this.terraceSpotLight.intensity = enabled ? (isNight ? 16 : 14) : 0;
     if (this.vehicleHeadlightSpot && enabled) this.vehicleHeadlightSpot.intensity = 0;
     if (enabled) {
       this.interiorBlend = 0;
       if (this.interiorLampLight) this.interiorLampLight.intensity = 0;
-      this.sunLight.intensity = profile.sunIntensity * 1.08;
-      this.fillLight.intensity = profile.fillIntensity * 1.12;
-      this.hemiLight.intensity = profile.hemiIntensity * 1.08;
-      this.ambientLight.intensity = Math.max(0.42, profile.ambientIntensity);
-      this.renderer.toneMappingExposure = Math.max(1.08, profile.exposure);
+      this.sunLight.intensity = profile.sunIntensity * 1.04;
+      this.fillLight.intensity = profile.fillIntensity * 1.02;
+      this.hemiLight.intensity = profile.hemiIntensity * 1.02;
+      this.ambientLight.intensity = Math.min(0.32, profile.ambientIntensity);
+      this.renderer.toneMappingExposure = Math.max(1.04, profile.exposure - 0.10);
+    } else {
+      this.sunLight.intensity = profile.sunIntensity;
+      this.fillLight.intensity = profile.fillIntensity;
+      this.hemiLight.intensity = profile.hemiIntensity;
+      this.ambientLight.intensity = profile.ambientIntensity;
+      this.renderer.toneMappingExposure = profile.exposure;
     }
   }
 
@@ -1534,13 +855,15 @@ export class OpenWorldSceneRenderer {
   private buildOpenStageTerrace() {
     this.terraceGroup.position.copy(TERRACE_POS);
 
-    const deckMat = new THREE.MeshPhysicalMaterial({
-      color: '#343d4b',
-      roughness: 0.34,
-      metalness: 0.36,
-      clearcoat: 0.35,
-      clearcoatRoughness: 0.25,
-    });
+    const deckMat = this.isTouchPhone || this.isSoftwareGl
+      ? new THREE.MeshStandardMaterial({ color: '#343d4b', roughness: 0.4, metalness: 0.36 })
+      : new THREE.MeshPhysicalMaterial({
+          color: '#343d4b',
+          roughness: 0.34,
+          metalness: 0.36,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.25,
+        });
     const rimMat = new THREE.MeshStandardMaterial({
       color: '#c99b3b',
       roughness: 0.32,
@@ -1992,13 +1315,13 @@ export class OpenWorldSceneRenderer {
       color: '#344152',
       emissive: new THREE.Color('#0ea5e9'),
       emissiveIntensity: 0.14,
-      roughness: 0.28,
-      metalness: 0.76,
+      roughness: 0.16,
+      metalness: 0.84,
     });
     const goldMat = new THREE.MeshStandardMaterial({
-      color: '#d9a441',
-      roughness: 0.28,
-      metalness: 0.85,
+      color: '#e0a943',
+      roughness: 0.22,
+      metalness: 0.90,
     });
 
     // Beveled octagonal titanium base plinth
@@ -2108,56 +1431,49 @@ export class OpenWorldSceneRenderer {
     this.applyLightingAndSky();
   }
 
-  public setGraphicsQuality(tier: GraphicsQualityTier) {
-    this.qualityTier = tier;
-    if (this.isSoftwareGl) {
-      this.postProcessingEnabled = false;
-      this.renderer.shadowMap.enabled = false;
-      this.renderer.setPixelRatio(0.55);
-      return;
+  public resetAdaptiveScaling() {
+    this.adaptiveScaler.reset();
+  }
+
+  private applyQualityProfile(profile: QualityRenderProfile) {
+    this.activeProfile = profile;
+    const lighting = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
+
+    this.renderer.setPixelRatio(profile.pixelRatio);
+    this.renderer.shadowMap.enabled = profile.shadowsEnabled;
+    if (profile.shadowsEnabled && profile.shadowMapRes > 0 && this.shadowMapRes !== profile.shadowMapRes) {
+      this.shadowMapRes = profile.shadowMapRes;
+      this.sunLight.shadow.mapSize.set(profile.shadowMapRes, profile.shadowMapRes);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
     }
-
-    const isMobile = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
-    const effective = tier === 'auto' ? (isMobile ? 'medium' : 'high') : tier;
-    const dpr = window.devicePixelRatio || 1;
-    const theme = MAP_THEMES[this.currentMapThemeId] || MAP_THEMES.tokyo;
-
-    if (effective === 'low') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.0));
-      this.renderer.shadowMap.enabled = false;
-      this.postProcessingEnabled = false;
-      this.camera.far = 480;
-    } else if (effective === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.35));
-      this.renderer.shadowMap.enabled = true;
-      this.shadowMapRes = 1024;
-      this.sunLight.shadow.mapSize.set(1024, 1024);
-      this.postProcessingEnabled = false;
-      this.camera.far = 650;
-    } else if (effective === 'high') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.75));
-      this.renderer.shadowMap.enabled = true;
-      this.shadowMapRes = 2048;
-      this.sunLight.shadow.mapSize.set(2048, 2048);
-      this.postProcessingEnabled = Boolean(this.composer);
-      this.camera.far = 820;
-      if (this.bloomPass) {
-        this.bloomPass.strength = theme.bloomStrength ?? 0.36;
-        this.bloomPass.threshold = theme.bloomThreshold ?? 0.85;
-      }
-    } else {
-      this.renderer.setPixelRatio(Math.min(dpr, 2.0));
-      this.renderer.shadowMap.enabled = true;
-      this.shadowMapRes = 2048;
-      this.sunLight.shadow.mapSize.set(2048, 2048);
-      this.postProcessingEnabled = Boolean(this.composer);
-      this.camera.far = 880;
-      if (this.bloomPass) {
-        this.bloomPass.strength = (theme.bloomStrength ?? 0.38) * 1.15;
-        this.bloomPass.threshold = Math.max(0.74, (theme.bloomThreshold ?? 0.84) - 0.04);
-      }
+    this.postProcessingEnabled = profile.postProcessingEnabled && Boolean(this.composer);
+    this.camera.far = profile.cameraFar;
+    if (this.skyShaderMat && this.skyShaderMat.uniforms.uLightMode) {
+      this.skyShaderMat.uniforms.uLightMode.value = profile.lightSkyShader ? 1.0 : 0.0;
+    }
+    if (this.bloomPass && this.postProcessingEnabled) {
+      const mul = profile.level >= 4 ? 1.08 : 1.0;
+      this.bloomPass.strength = lighting.bloomStrength * mul;
+      this.bloomPass.threshold =
+        profile.level >= 4 ? Math.max(0.82, lighting.bloomThreshold - 0.03) : lighting.bloomThreshold;
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.density = lighting.fogDensity * profile.fogDensityScale;
     }
     this.resize();
+  }
+
+  public setGraphicsQuality(tier: GraphicsQualityTier) {
+    this.qualityTier = tier;
+    const level = this.adaptiveScaler.setTier(tier, this.isSoftwareGl);
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const profile = resolveQualityRenderProfile(level, {
+      deviceDpr: dpr,
+      isTouchPhone: this.isTouchPhone,
+      isSoftwareGl: this.isSoftwareGl,
+    });
+    this.applyQualityProfile(profile);
   }
 
   /**
@@ -2170,6 +1486,10 @@ export class OpenWorldSceneRenderer {
       geometries: this.renderer.info.memory.geometries,
       textures: this.renderer.info.memory.textures,
       qualityTier: this.qualityTier,
+      effectiveQualityLevel: this.activeProfile.level,
+      effectiveQualityLabel: this.activeProfile.label,
+      pixelRatio: this.activeProfile.pixelRatio,
+      isTouchPhone: this.isTouchPhone,
       isSoftwareGl: this.isSoftwareGl,
     };
   }
@@ -2183,26 +1503,36 @@ export class OpenWorldSceneRenderer {
       return;
     }
     const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    if (!gl || typeof gl.fenceSync !== 'function') {
-      setTimeout(cb, 16);
+    if (!gl || typeof gl.fenceSync !== 'function' || typeof gl.getSyncParameter !== 'function') {
+      setTimeout(cb, 80);
       return;
     }
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     if (!sync) {
-      setTimeout(cb, 16);
+      setTimeout(cb, 80);
       return;
     }
     gl.flush();
+    let attempts = 0;
+    const maxAttempts = 15;
     const poll = () => {
-      const status = gl.clientWaitSync(sync, 0, 0);
-      if (status === gl.TIMEOUT_EXPIRED) {
-        setTimeout(poll, 8);
+      attempts += 1;
+      let status: number;
+      try {
+        status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+      } catch {
+        gl.deleteSync(sync);
+        setTimeout(cb, 80);
+        return;
+      }
+      if (status === gl.UNSIGNALED && attempts < maxAttempts) {
+        setTimeout(poll, 16);
       } else {
         gl.deleteSync(sync);
-        cb();
+        setTimeout(cb, 80);
       }
     };
-    setTimeout(poll, 8);
+    setTimeout(poll, 16);
   }
 
   public setOnFirstFrame(cb: (() => void) | null) {
@@ -2212,7 +1542,17 @@ export class OpenWorldSceneRenderer {
     }
   }
 
-  private renderCurrentFrame(timeSec: number) {
+  private renderCurrentFrame(timeSec: number, dtSec = 0.0167) {
+    const scaleEvt = this.adaptiveScaler.sampleFrame(dtSec);
+    if (scaleEvt.changed) {
+      const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+      const nextProfile = resolveQualityRenderProfile(scaleEvt.level, {
+        deviceDpr: dpr,
+        isTouchPhone: this.isTouchPhone,
+        isSoftwareGl: this.isSoftwareGl,
+      });
+      this.applyQualityProfile(nextProfile);
+    }
     if (!this.isSoftwareGl && this.postProcessingEnabled && this.composer) {
       if (this.filmPass) {
         this.filmPass.uniforms.uTime.value = timeSec;
@@ -2303,8 +1643,11 @@ export class OpenWorldSceneRenderer {
       this.skyShaderMat = null;
       this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(620, 20, 12), swSkyMat);
     } else {
-      this.skyShaderMat = createDynamicSkyMaterial(profile);
-      this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(620, 28, 18), this.skyShaderMat);
+      this.skyShaderMat = createDynamicSkyMaterial(profile, this.activeProfile.lightSkyShader);
+      this.skyMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(620, this.isTouchPhone ? 20 : 28, this.isTouchPhone ? 12 : 18),
+        this.skyShaderMat,
+      );
     }
     this.scene.add(this.skyMesh);
 
@@ -2334,6 +1677,15 @@ export class OpenWorldSceneRenderer {
     this.ambientLight.intensity = profile.ambientIntensity;
     this.rimLight.color.set(profile.rimColor);
     this.rimLight.intensity = profile.rimIntensity;
+    if (this.terraceFillLight && this.terraceCoolFillLight && this.terraceRimLight) {
+      const isNight = this.timeOfDay === 'night';
+      this.terraceFillLight.color.set(isNight ? '#ffdcb3' : '#fff6e8');
+      this.terraceFillLight.intensity = isNight ? 26 : 20;
+      this.terraceCoolFillLight.color.set(isNight ? '#8fd0ff' : '#dceeff');
+      this.terraceCoolFillLight.intensity = isNight ? 14 : 12;
+      this.terraceRimLight.color.set(isNight ? '#67e8f9' : profile.rimColor);
+      this.terraceRimLight.intensity = isNight ? 34 : 20;
+    }
     this.updatePlayerShadowFrustum(TERRACE_POS.x, TERRACE_POS.z, 0);
   }
 
@@ -2390,8 +1742,8 @@ export class OpenWorldSceneRenderer {
     this.obstaclesList = obstacles;
     this.rocksList = rocks;
 
-    // 1. Sculpted 640m Terrain Mesh
-    const segs = this.isSoftwareGl ? 44 : 112;
+    // 1. Sculpted 640m Terrain Mesh (lighter mesh & standard shader on Android phones)
+    const segs = this.activeProfile.terrainSegments;
     const terrainGeo = new THREE.PlaneGeometry(660, 660, segs, segs);
     terrainGeo.rotateX(-Math.PI / 2);
     const pos = terrainGeo.attributes.position;
@@ -2401,30 +1753,47 @@ export class OpenWorldSceneRenderer {
       pos.setY(i, groundHeightAt(x, z));
     }
     terrainGeo.computeVertexNormals();
-    const terrainMat = new THREE.MeshPhysicalMaterial({
-      color: theme.terrainTint,
-      map: this.groundTex,
-      roughness: Math.max(0.24, 0.90 - theme.wetness * 0.60),
-      metalness: theme.wetness * 0.16,
-      clearcoat: theme.wetness * 0.52,
-      clearcoatRoughness: 0.18,
-    });
+    const terrainMat = this.activeProfile.usePhysicalGround
+      ? new THREE.MeshPhysicalMaterial({
+          color: theme.terrainTint,
+          map: this.groundTex,
+          roughness: Math.max(0.24, 0.90 - theme.wetness * 0.60),
+          metalness: theme.wetness * 0.16,
+          clearcoat: theme.wetness * 0.52,
+          clearcoatRoughness: 0.18,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: theme.terrainTint,
+          map: this.groundTex,
+          roughness: Math.max(0.28, 0.92 - theme.wetness * 0.52),
+          metalness: theme.wetness * 0.14,
+        });
     const terrain = new THREE.Mesh(terrainGeo, terrainMat);
     terrain.receiveShadow = true;
     this.biomeGroup.add(terrain);
 
     // 2. Wet Reflective Cross-City Highways + Curbs + Crosswalks + Lane Markings
-    const roadMat = new THREE.MeshPhysicalMaterial({
-      color: theme.roadHex,
-      map: this.roadTex,
-      roughness: Math.max(0.12, 0.72 - theme.wetness * 0.54),
-      metalness: 0.16 + theme.wetness * 0.10,
-      clearcoat: theme.wetness * 0.88,
-      clearcoatRoughness: 0.12,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    });
+    const roadMat = this.activeProfile.usePhysicalGround
+      ? new THREE.MeshPhysicalMaterial({
+          color: theme.roadHex,
+          map: this.roadTex,
+          roughness: Math.max(0.12, 0.72 - theme.wetness * 0.54),
+          metalness: 0.16 + theme.wetness * 0.10,
+          clearcoat: theme.wetness * 0.88,
+          clearcoatRoughness: 0.12,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      : new THREE.MeshStandardMaterial({
+          color: theme.roadHex,
+          map: this.roadTex,
+          roughness: Math.max(0.18, 0.76 - theme.wetness * 0.48),
+          metalness: 0.18 + theme.wetness * 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        });
     const curbMat = new THREE.MeshStandardMaterial({
       color: theme.trimHex,
       map: this.wallTex,
@@ -2528,14 +1897,18 @@ export class OpenWorldSceneRenderer {
       metalness: 0.58,
     });
 
+    const isNightWin = mapThemeId === 'tokyo' || mapThemeId === 'cyberpunk';
+    const winTex = isNightWin ? this.windowWarmTex : this.windowCoolTex;
     const windowMat = new THREE.MeshStandardMaterial({
-      color: mapThemeId === 'tokyo' || mapThemeId === 'cyberpunk' ? '#ffd89b' : '#32485f',
+      color: isNightWin ? '#ffe8bf' : '#b7d2eb',
+      map: winTex,
       emissive: new THREE.Color(
         mapThemeId === 'tokyo' ? '#ffb36b' : mapThemeId === 'cyberpunk' ? '#22e3ff' : '#243547',
       ),
-      emissiveIntensity: mapThemeId === 'tokyo' || mapThemeId === 'cyberpunk' ? 0.85 : 0.18,
-      roughness: 0.16,
-      metalness: 0.72,
+      emissiveMap: winTex,
+      emissiveIntensity: mapThemeId === 'tokyo' ? 0.92 : mapThemeId === 'cyberpunk' ? 1.05 : 0.24,
+      roughness: 0.14,
+      metalness: 0.68,
     });
 
     // Building floor slabs, rooftops, stair flights, and accent trim
@@ -2984,80 +2357,183 @@ export class OpenWorldSceneRenderer {
 
   private buildBiomeLandmarks(mapThemeId: MapThemeId) {
     if (mapThemeId === 'tokyo') {
-      // TOKYO SHINJUKU: Modern steel-and-glass skyscrapers, refined city signboards, crimson Torii gate & paper lanterns
-      const towerMat = new THREE.MeshStandardMaterial({
-        color: '#3c495e',
-        roughness: 0.36,
-        metalness: 0.56,
+      // TOKYO SHINJUKU: Textured steel-and-glass skyscrapers with lit window grids,
+      // glowing vertical neon signboards, aviation beacons, detailed Torii gate & avenue streetlamps
+      const towerMatCool = new THREE.MeshStandardMaterial({
+        color: '#b8c8dc',
+        map: this.tokyoFacadeCoolTex,
+        emissive: new THREE.Color('#8ec5ff'),
+        emissiveMap: this.tokyoFacadeCoolTex,
+        emissiveIntensity: 0.58,
+        roughness: 0.28,
+        metalness: 0.62,
       });
-      const signAccentA = new THREE.MeshStandardMaterial({
-        color: '#e2e8f0',
-        roughness: 0.35,
+      const towerMatWarm = new THREE.MeshStandardMaterial({
+        color: '#cad4df',
+        map: this.tokyoFacadeWarmTex,
+        emissive: new THREE.Color('#ffd39b'),
+        emissiveMap: this.tokyoFacadeWarmTex,
+        emissiveIntensity: 0.62,
+        roughness: 0.30,
+        metalness: 0.58,
+      });
+      const crownAccentA = new THREE.MeshStandardMaterial({
+        color: '#f8fafc',
+        emissive: new THREE.Color('#38bdf8'),
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
         metalness: 0.45,
       });
-      const signAccentB = new THREE.MeshStandardMaterial({
-        color: '#60a5fa',
-        emissive: new THREE.Color('#2563eb'),
-        emissiveIntensity: 0.25,
-        roughness: 0.32,
-        metalness: 0.48,
+      const crownAccentB = new THREE.MeshStandardMaterial({
+        color: '#fda4af',
+        emissive: new THREE.Color('#ff3b7f'),
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+        metalness: 0.45,
+      });
+      const beaconMat = new THREE.MeshStandardMaterial({
+        color: '#ff4d4d',
+        emissive: new THREE.Color('#ef4444'),
+        emissiveIntensity: 2.2,
+        roughness: 0.2,
       });
 
       const skyline: Array<[number, number, number, number, number]> = [
-        [-84, -138, 18, 86, 18],
-        [-52, -155, 22, 118, 20],
-        [-14, -168, 24, 144, 22],
-        [26, -162, 22, 132, 20],
-        [66, -148, 20, 104, 18],
-        [106, -130, 18, 82, 18],
+        [-94, -134, 20, 88, 18],
+        [-64, -148, 22, 114, 20],
+        [-30, -162, 24, 146, 22],
+        [4, -172, 26, 158, 22],
+        [40, -160, 22, 130, 20],
+        [74, -146, 22, 108, 18],
+        [108, -130, 18, 84, 18],
       ];
 
       skyline.forEach(([x, z, w, h, d], idx) => {
-        const bldg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), towerMat);
+        const bldg = new THREE.Mesh(
+          new THREE.BoxGeometry(w, h, d),
+          idx % 2 === 0 ? towerMatCool : towerMatWarm,
+        );
         bldg.position.set(x, h / 2 - 2, z);
         this.biomeGroup.add(bldg);
 
-        const blade = new THREE.Mesh(
-          new THREE.BoxGeometry(2.4, h * 0.52, 1.1),
-          idx % 2 === 0 ? signAccentA : signAccentB,
+        // Tall vertical glowing neon signage blade facing Central Avenue
+        const neonTex =
+          this.tokyoNeonTextures.length > 0
+            ? this.tokyoNeonTextures[idx % this.tokyoNeonTextures.length]
+            : null;
+        const bladeMat = neonTex
+          ? new THREE.MeshStandardMaterial({
+              color: 0xffffff,
+              map: neonTex,
+              emissive: new THREE.Color(0xffffff),
+              emissiveMap: neonTex,
+              emissiveIntensity: 1.35,
+              roughness: 0.22,
+              metalness: 0.15,
+            })
+          : idx % 2 === 0
+            ? crownAccentA
+            : crownAccentB;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(3.8, h * 0.34, 0.9), bladeMat);
+        blade.position.set(
+          x + (idx % 2 === 0 ? w * 0.56 : -w * 0.56),
+          h * 0.48,
+          z + d * 0.42,
         );
-        blade.position.set(x + (idx % 2 === 0 ? w * 0.54 : -w * 0.54), h * 0.56, z + d * 0.35);
         this.biomeGroup.add(blade);
 
+        // Illuminated rooftop crown cornice
         const rooftopCrown = new THREE.Mesh(
-          new THREE.BoxGeometry(w + 0.7, 1.0, d + 0.7),
-          idx % 2 === 0 ? signAccentB : signAccentA,
+          new THREE.BoxGeometry(w + 0.9, 1.15, d + 0.9),
+          idx % 2 === 0 ? crownAccentA : crownAccentB,
         );
-        rooftopCrown.position.set(x, h - 2.2, z);
+        rooftopCrown.position.set(x, h - 2.1, z);
         this.biomeGroup.add(rooftopCrown);
+
+        // Spire antenna + red aviation beacon
+        const spireH = 10 + (idx % 3) * 5;
+        const spire = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.18, 0.35, spireH, 6),
+          new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.85, roughness: 0.3 }),
+        );
+        spire.position.set(x, h - 1.5 + spireH * 0.5, z);
+        this.biomeGroup.add(spire);
+
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), beaconMat);
+        beacon.position.set(x, h - 1.5 + spireH + 0.3, z);
+        this.biomeGroup.add(beacon);
       });
 
-      // Signature Vermilion Torii Gate framing Central Avenue
-      const toriiMat = new THREE.MeshStandardMaterial({ color: '#c81e1e', roughness: 0.42 });
-      const leftP = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.70, 13.5, 10), toriiMat);
+      // Signature Vermilion Torii Gate framing Central Avenue (stone bases, dark kasagi cap & central plaque)
+      const toriiMat = new THREE.MeshStandardMaterial({
+        color: '#c81e1e',
+        roughness: 0.36,
+        metalness: 0.14,
+      });
+      const toriiDarkMat = new THREE.MeshStandardMaterial({
+        color: '#1b1d24',
+        roughness: 0.42,
+        metalness: 0.38,
+      });
+      const leftBase = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.0, 1.8, 12), toriiDarkMat);
+      leftBase.position.set(-10.5, 0.9, -36);
+      const rightBase = leftBase.clone();
+      rightBase.position.x = 10.5;
+      const leftP = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 13.5, 12), toriiMat);
       leftP.position.set(-10.5, 6.75, -36);
       const rightP = leftP.clone();
       rightP.position.x = 10.5;
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(26.5, 1.45, 1.85), toriiMat);
-      lintel.position.set(0, 13.1, -36);
-      const subBar = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.85, 1.1), toriiMat);
-      subBar.position.set(0, 10.4, -36);
-      this.biomeGroup.add(leftP, rightP, lintel, subBar);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(27.2, 1.35, 1.9), toriiMat);
+      lintel.position.set(0, 13.0, -36);
+      const kasagi = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.72, 2.35), toriiDarkMat);
+      kasagi.position.set(0, 13.92, -36);
+      const subBar = new THREE.Mesh(new THREE.BoxGeometry(22.8, 0.85, 1.1), toriiMat);
+      subBar.position.set(0, 10.3, -36);
+      const plaque = new THREE.Mesh(
+        new THREE.BoxGeometry(1.7, 2.4, 0.35),
+        new THREE.MeshStandardMaterial({
+          color: '#1f2937',
+          emissive: new THREE.Color('#f5b027'),
+          emissiveIntensity: 0.28,
+          roughness: 0.32,
+          metalness: 0.65,
+        }),
+      );
+      plaque.position.set(0, 11.7, -35.8);
+      this.biomeGroup.add(leftBase, rightBase, leftP, rightP, lintel, kasagi, subBar, plaque);
 
-      // Hanging izakaya paper lanterns lining Central Avenue (clean physical materials, zero neon floor puddles/aura)
+      // Modern Tokyo Avenue Streetlamps + hanging izakaya paper lanterns (emissive PBR, zero extra light cost)
+      const poleMat = new THREE.MeshStandardMaterial({ color: '#1e2633', metalness: 0.78, roughness: 0.34 });
+      const lampGlowMat = new THREE.MeshStandardMaterial({
+        color: '#fff4d6',
+        emissive: new THREE.Color('#ffbe6b'),
+        emissiveIntensity: 1.65,
+        roughness: 0.18,
+      });
+      for (const lz of [18, -18, -42, -66]) {
+        for (const side of [-1, 1]) {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8), poleMat);
+          pole.position.set(side * 9.8, 3.8, lz);
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.14), poleMat);
+          arm.position.set(side * 8.9, 7.55, lz);
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.2, 0.42), lampGlowMat);
+          head.position.set(side * 8.05, 7.42, lz);
+          this.biomeGroup.add(pole, arm, head);
+        }
+      }
       for (const lz of [-28, -46, -64]) {
         for (const side of [-1, 1]) {
           const lantern = new THREE.Mesh(
-            new THREE.SphereGeometry(0.54, 10, 10),
+            new THREE.SphereGeometry(0.56, 10, 10),
             new THREE.MeshStandardMaterial({
               color: '#dc2626',
-              emissive: new THREE.Color('#b91c1c'),
-              emissiveIntensity: 0.45,
-              roughness: 0.45,
+              emissive: new THREE.Color('#ef4444'),
+              emissiveIntensity: 0.78,
+              roughness: 0.4,
             }),
           );
           lantern.scale.set(0.85, 1.25, 0.85);
-          lantern.position.set(side * 9.5, 6.8, lz);
+          lantern.position.set(side * 9.5, 6.4, lz);
           this.biomeGroup.add(lantern);
         }
       }
@@ -3651,14 +3127,12 @@ export class OpenWorldSceneRenderer {
     this.rainMesh.visible = true;
     this.rippleMesh.visible = true;
 
-    const activeRain = Math.floor(this.rainDrops.length * Math.min(1, intensity));
-    const slantQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, 0.06));
+    const activeRain = Math.floor(
+      this.rainDrops.length * Math.min(1, intensity) * this.activeProfile.rainRatio,
+    );
+    this.rainMesh.count = Math.max(0, activeRain);
 
-    for (let i = 0; i < this.rainDrops.length; i++) {
-      if (i >= activeRain) {
-        this.hideInstance(this.rainMesh, i);
-        continue;
-      }
+    for (let i = 0; i < activeRain; i++) {
       const d = this.rainDrops[i];
       d.y -= d.speed * dt;
       d.x -= 1.6 * dt;
@@ -3669,24 +3143,22 @@ export class OpenWorldSceneRenderer {
       }
       this.tmpPos.set(anchorX + d.x, Math.max(anchorY - 2, anchorY + d.y - 4), anchorZ + d.z);
       this.tmpScale.set(1, 0.85 + intensity * 0.45, 1);
-      this.tmpMatrix.compose(this.tmpPos, slantQuat, this.tmpScale);
+      this.tmpMatrix.compose(this.tmpPos, this.rainSlantQuat, this.tmpScale);
       this.rainMesh.setMatrixAt(i, this.tmpMatrix);
     }
     this.rainMesh.instanceMatrix.needsUpdate = true;
 
-    const activeRipples = Math.floor(this.ripples.length * Math.min(1, intensity));
-    for (let i = 0; i < this.ripples.length; i++) {
-      if (i >= activeRipples) {
-        this.hideInstance(this.rippleMesh, i);
-        continue;
-      }
+    const activeRipples = Math.floor(
+      this.ripples.length * Math.min(1, intensity) * this.activeProfile.rippleRatio,
+    );
+    this.rippleMesh.count = Math.max(0, activeRipples);
+    for (let i = 0; i < activeRipples; i++) {
       const r = this.ripples[i];
       r.age += dt;
       if (r.age >= r.maxAge) {
         r.age = 0;
         r.x = anchorX + (Math.random() - 0.5) * 28;
         r.z = anchorZ + (Math.random() - 0.5) * 28;
-        // Snap ripple cleanly to terrace deck when in lobby or walkable surface in gameplay
         const distTerrace = Math.hypot(r.x - TERRACE_POS.x, r.z - TERRACE_POS.z);
         if (this.showcaseGroup.visible && distTerrace < 6.8) {
           r.y = TERRACE_POS.y + 0.03;
@@ -3706,8 +3178,9 @@ export class OpenWorldSceneRenderer {
   }
 
   private stepParticles(dt: number) {
-    // 1. Velocity-Aligned Volumetric Blood Streaks with Floor Collision & Staining
-    for (let i = 0; i < this.bloodStreaks.length; i++) {
+    const activeBloodLimit = Math.max(12, Math.floor(this.bloodStreaks.length * this.activeProfile.bloodRatio));
+    this.bloodMesh.count = activeBloodLimit;
+    for (let i = 0; i < activeBloodLimit; i++) {
       const p = this.bloodStreaks[i];
       if (!p.active) {
         this.hideInstance(this.bloodMesh, i);
@@ -3738,7 +3211,7 @@ export class OpenWorldSceneRenderer {
       this.tmpPos.set(p.x, p.y, p.z);
       const speed = Math.hypot(p.vx, p.vy, p.vz);
       this.tmpDir.set(p.vx, p.vy, p.vz).normalize();
-      this.tmpQuat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.tmpDir);
+      this.tmpQuat.setFromUnitVectors(this.tmpForward, this.tmpDir);
       const fade = 1 - p.life / p.maxLife;
       this.tmpScale.set(p.scale * fade, p.scale * fade, p.scale * Math.min(2.6, 0.7 + speed * 0.16));
       this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
@@ -4056,9 +3529,10 @@ export class OpenWorldSceneRenderer {
       this.swapBaseVehScale = 1;
     }
 
-    if (changedOp && this.showcaseOperator) {
+    const activeShowcaseOperator = this.showcaseOperator as HumanCharacterRig | null;
+    if (changedOp && activeShowcaseOperator) {
       this.swapAnimProgress.operator = 0;
-      const p = this.showcaseOperator.root.position;
+      const p = activeShowcaseOperator.root.position;
       this.spawnSwapPulseRing(p.x, p.y, p.z, '#fde68a', 2.4);
     }
     if (changedPet && this.showcasePet) {
@@ -4342,7 +3816,7 @@ export class OpenWorldSceneRenderer {
       this.stepRainAndRipples(TERRACE_POS.x, TERRACE_POS.y, TERRACE_POS.z, dt);
       this.stepBiomeAmbient(timeSec, dt);
     }
-    this.renderCurrentFrame(timeSec);
+    this.renderCurrentFrame(timeSec, dt);
   }
 
   /**
@@ -4944,7 +4418,7 @@ export class OpenWorldSceneRenderer {
     this.stepParticles(dt);
     this.stepRainAndRipples(p.x, p.y, p.z, dt);
     this.stepBiomeAmbient(sim.elapsedTime, dt);
-    this.renderCurrentFrame(sim.elapsedTime);
+    this.renderCurrentFrame(sim.elapsedTime, dt);
   }
 
   public resize() {
@@ -5027,6 +4501,12 @@ export class OpenWorldSceneRenderer {
     this.bloodSplatterTex?.dispose();
     this.bulletHoleMetalTex?.dispose();
     this.bulletHoleConcreteTex?.dispose();
+    this.windowWarmTex?.dispose();
+    this.windowCoolTex?.dispose();
+    this.tokyoFacadeCoolTex?.dispose();
+    this.tokyoFacadeWarmTex?.dispose();
+    this.tokyoNeonTextures.forEach((t) => t.dispose());
+    this.tokyoNeonTextures = [];
     this.skyTex?.dispose();
     this.envRT?.dispose();
     this.pmremGenerator?.dispose();

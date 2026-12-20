@@ -583,20 +583,37 @@ export function TacticalHud({
         </div>
       )}
 
-      {/* Crisp Ballistic Hitmarker X */}
+      {/* Crisp 4-Tick Ballistic Hitmarker & Headshot Ring */}
       {sim.hitMarkerTimer > 0 && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <div className="relative h-7 w-7">
-            <span
-              className={`absolute left-1/2 top-1/2 h-5 w-[2.5px] -translate-x-1/2 -translate-y-1/2 rotate-45 ${
-                sim.hitMarkerHeadshot ? 'bg-rose-400 shadow-[0_0_10px_#f43f5e]' : 'bg-white'
-              }`}
-            />
-            <span
-              className={`absolute left-1/2 top-1/2 h-5 w-[2.5px] -translate-x-1/2 -translate-y-1/2 -rotate-45 ${
-                sim.hitMarkerHeadshot ? 'bg-rose-400 shadow-[0_0_10px_#f43f5e]' : 'bg-white'
-              }`}
-            />
+        <div
+          data-testid="hitmarker-indicator"
+          className="fixed inset-0 z-10 flex items-center justify-center pointer-events-none"
+        >
+          <div
+            className="relative flex h-11 w-11 items-center justify-center transition-transform duration-75"
+            style={{
+              transform: `scale(${sim.hitMarkerHeadshot ? 1.18 : 1.0})`,
+              opacity: Math.min(1, sim.hitMarkerTimer * 7.5),
+            }}
+          >
+            {sim.hitMarkerHeadshot && (
+              <span className="absolute h-8 w-8 rounded-full border-2 border-rose-400/90 shadow-[0_0_16px_rgba(244,63,94,0.85)]" />
+            )}
+            {[
+              '-translate-x-2.5 -translate-y-2.5 rotate-45',
+              'translate-x-2.5 -translate-y-2.5 -rotate-45',
+              '-translate-x-2.5 translate-y-2.5 -rotate-45',
+              'translate-x-2.5 translate-y-2.5 rotate-45',
+            ].map((posCls) => (
+              <span
+                key={posCls}
+                className={`absolute h-[2.5px] w-3 rounded-full ${posCls} ${
+                  sim.hitMarkerHeadshot
+                    ? 'bg-rose-400 shadow-[0_0_10px_#f43f5e]'
+                    : 'bg-[#fde68a] shadow-[0_0_8px_rgba(253,230,138,0.85)]'
+                }`}
+              />
+            ))}
           </div>
         </div>
       )}
@@ -1214,6 +1231,22 @@ export function TacticalHud({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
+              data-testid="desktop-sprint-btn"
+              aria-pressed={sprinting}
+              onClick={() => onToggleSprint?.()}
+              aria-label={sprinting ? 'Stop Running' : 'Run Sprint'}
+              className={`flex h-10 min-w-[92px] items-center justify-center gap-1.5 rounded-2xl border px-3 font-mono text-[10px] font-bold uppercase cursor-pointer transition ${
+                sprinting
+                  ? 'border-emerald-200 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-[0_0_20px_rgba(16,185,129,0.72)]'
+                  : `${HUD_GLASS} border-[#fde68a]/70 text-[#fde68a] hover:border-[#fde68a]`
+              }`}
+            >
+              <Footprints className="h-4 w-4 shrink-0" />
+              <span>{sprinting ? 'RUNNING' : 'RUN'}</span>
+            </button>
+
+            <button
+              type="button"
               data-testid="hud-bag-btn"
               onClick={onToggleBag}
               className={`${HUD_GLASS} flex h-10 items-center gap-1.5 px-3 font-mono text-[10px] font-bold uppercase cursor-pointer ${
@@ -1358,14 +1391,14 @@ export function TacticalHud({
                     if (!hudEditMode) onToggleSprint?.();
                   }}
                   aria-label={sprinting ? 'Stop Running' : 'Run Sprint'}
-                  className={`pointer-events-auto touch-none select-none flex h-14 min-w-[76px] items-center justify-center gap-1.5 rounded-full border-2 px-3.5 font-display text-sm font-black uppercase tracking-wider transition ${
+                  className={`pointer-events-auto touch-none select-none flex h-14 min-w-[84px] items-center justify-center gap-1.5 rounded-full border-2 px-3.5 font-display text-sm font-black uppercase tracking-wider transition ${
                     sprinting
                       ? 'border-emerald-200 bg-gradient-to-br from-emerald-500 to-teal-700 text-white shadow-[0_0_20px_rgba(16,185,129,0.75)]'
                       : 'border-[#fde68a]/85 bg-[#0b1220]/92 text-[#fde68a] shadow-[0_6px_16px_rgba(0,0,0,0.55)]'
                   }`}
                 >
                   <Footprints className="h-4.5 w-4.5 shrink-0" />
-                  <span>{sprinting ? 'RUN' : 'RUN'}</span>
+                  <span>{sprinting ? 'RUNNING' : 'RUN'}</span>
                 </button>
 
                 <button
@@ -1956,4 +1989,5 @@ export function TacticalHud({
   );
 }
 
-export default TacticalHud;
+const MemoTacticalHud = React.memo(TacticalHud);
+export default MemoTacticalHud;

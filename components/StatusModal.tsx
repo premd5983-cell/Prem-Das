@@ -39,7 +39,7 @@ export function StatusModal({
       role="dialog"
       aria-modal="true"
       aria-label={mode === 'paused' ? 'Mission Paused' : isVictory ? 'Mission Victory' : 'Operator Down'}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05080f]/78 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05080f]/88"
     >
       <div className="w-full max-w-[470px] rounded-2xl border border-white/25 bg-[linear-gradient(135deg,rgba(255,255,255,0.12)_0%,rgba(12,18,30,0.92)_48%,rgba(6,10,18,0.98)_100%)] p-6 sm:p-7 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_28px_80px_rgba(0,0,0,0.88)] flex flex-col gap-5">
         <div className="flex items-center justify-between border-b border-white/15 pb-3">

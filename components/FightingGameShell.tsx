@@ -333,6 +333,13 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
   useEffect(() => {
     flowRef.current = flowState;
+    if (flowState !== 'playing') {
+      sprintToggleRef.current = false;
+      keysRef.current.clear();
+      mouseDownLeftRef.current = false;
+      mouseDownRightRef.current = false;
+      queueMicrotask(() => setMobileSprinting(false));
+    }
   }, [flowState]);
   useEffect(() => {
     tabRef.current = activeTab;
@@ -744,6 +751,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
         setVisorTintId(mergedLoadout.visorTintId);
         setTacticalGear((prev) => ({ ...prev, visorTintId: mergedLoadout.visorTintId }));
 
+        void fetchLeaderboard();
         socialUnsub = subscribeSocialRealtime(user.uid, {
           onFriends: setFriends,
           onIncomingRequests: setIncomingFriendRequests,
@@ -1039,6 +1047,25 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     let lastTime = performance.now();
     let hudAccum = 0;
     let swCoverWarmed = false;
+    let prevFlow = flowRef.current;
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        keysRef.current.clear();
+        mouseDownLeftRef.current = false;
+        mouseDownRightRef.current = false;
+        isDraggingStageRef.current = false;
+        dragTargetRef.current = null;
+        if (sprintToggleRef.current) {
+          sprintToggleRef.current = false;
+          setMobileSprinting(false);
+        }
+      } else {
+        lastTime = performance.now();
+        sceneRenderer.resetAdaptiveScaling();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const scheduleNext = (didDraw: boolean) => {
       if (disposed) return;
@@ -1048,12 +1075,12 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             if (disposed) return;
             swTimerId = setTimeout(() => {
               if (!disposed) rafId = requestAnimationFrame(frame);
-            }, 220);
+            }, 240);
           });
         } else {
           swTimerId = setTimeout(() => {
             if (!disposed) rafId = requestAnimationFrame(frame);
-          }, 140);
+          }, 160);
         }
       } else {
         rafId = requestAnimationFrame(frame);
@@ -1077,6 +1104,11 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       }
 
       const flow = flowRef.current;
+      if (flow !== prevFlow) {
+        prevFlow = flow;
+        lastTime = now;
+        sceneRenderer.resetAdaptiveScaling();
+      }
 
       if (flow === 'match_loading' || flow === 'splash') {
         scheduleNext(false);
@@ -1431,7 +1463,8 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
         }
 
         hudAccum += clampedFrameDt;
-        if (hudAccum >= 0.08 || sim.outcome !== 'none') {
+        const hudInterval = sceneRenderer.isSoftwareGl ? 0.25 : sceneRenderer.isTouchPhone ? 0.12 : 0.08;
+        if (hudAccum >= hudInterval || sim.outcome !== 'none') {
           hudAccum = 0;
           const nearDoor = findNearestDoor(sim, 4.2);
           const nearVeh = findNearestVehicle(sim, 6.2);
@@ -1490,6 +1523,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       cancelAnimationFrame(rafId);
       if (swTimerId) clearTimeout(swTimerId);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       sceneRenderer.dispose();
     };
   }, [awardWeaponMastery, fetchLeaderboard, pushKillFeed, recordRuntimeError]);
@@ -1586,6 +1620,8 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           setScoreboardOpen(false);
           return;
         }
+        sprintToggleRef.current = false;
+        setMobileSprinting(false);
         setFlowState('paused');
         if (document.pointerLockElement) document.exitPointerLock();
         return;
@@ -1593,7 +1629,11 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
       if (modalOpenRef.current) return;
 
+      const wasShift = keysRef.current.has('ShiftLeft') || keysRef.current.has('ShiftRight');
       keysRef.current.add(e.code);
+      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !wasShift && !sprintToggleRef.current) {
+        setMobileSprinting(true);
+      }
 
       if (e.code === 'Space') {
         pendingOnceRef.current.jump = true;
@@ -1653,6 +1693,26 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
     const onKeyUp = (e: KeyboardEvent) => {
       keysRef.current.delete(e.code);
+      if (
+        (e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
+        !keysRef.current.has('ShiftLeft') &&
+        !keysRef.current.has('ShiftRight') &&
+        !sprintToggleRef.current
+      ) {
+        setMobileSprinting(false);
+      }
+    };
+
+    const onWindowBlur = () => {
+      keysRef.current.clear();
+      mouseDownLeftRef.current = false;
+      mouseDownRightRef.current = false;
+      isDraggingStageRef.current = false;
+      dragTargetRef.current = null;
+      if (sprintToggleRef.current) {
+        sprintToggleRef.current = false;
+      }
+      setMobileSprinting(false);
     };
 
     const onPointerLockChange = () => {
@@ -1697,6 +1757,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
@@ -1704,6 +1765,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);

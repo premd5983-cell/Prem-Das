@@ -1,16 +1,10 @@
-const CACHE_NAME = 'iron-regime-pwa-v1';
+const CACHE_NAME = 'iron-regime-pwa-v2';
 const PRECACHE_ASSETS = [
-  '/',
   '/manifest.webmanifest',
   '/icon.svg',
   '/apple-touch-icon.png',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
-  '/images/map_tokyo_rain.jpg',
-  '/images/map_cyberpunk_2099.jpg',
-  '/images/map_dense_jungle.jpg',
-  '/images/map_classic_scrandall.jpg',
-  '/images/map_indian_heritage.jpg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -44,12 +38,18 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept API routes or WebSocket endpoints
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ws')) {
+  // Never intercept API routes, WebSockets, HMR, or Next.js image/build internals
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/ws') ||
+    url.pathname.startsWith('/_next/webpack-hmr') ||
+    url.pathname.startsWith('/_next/image') ||
+    url.pathname.startsWith('/_next/static/')
+  ) {
     return;
   }
 
-  // Cache-first for static images, icons & artwork
+  // Cache-first for static images, icons & manifest
   const isStaticMedia =
     url.pathname.startsWith('/images/') ||
     url.pathname.endsWith('.png') ||
@@ -74,16 +74,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first with cache fallback for documents & Next.js assets
-  event.respondWith(
-    fetch(req)
-      .then((networkRes) => {
-        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
-          const copy = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return networkRes;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/'))),
-  );
+  // Network-first for HTML page navigations only; never substitute HTML for subresources
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((networkRes) => {
+          if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
+            const copy = networkRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
+          return networkRes;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('/'))),
+    );
+  }
 });

@@ -78,6 +78,8 @@ export class MultiplayerClient {
   private closedManually = false;
   private pendingMessages: string[] = [];
   private pingTimer: number | null = null;
+  private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
 
   public roomCode: string | null = null;
   public roomMode: 'coop' | '1v1' = 'coop';
@@ -105,6 +107,10 @@ export class MultiplayerClient {
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
+    if (this.reconnectTimer) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.closedManually = false;
     this.callbacks.onStatusChange?.('connecting');
 
@@ -116,6 +122,11 @@ export class MultiplayerClient {
       this.ws = ws;
 
       ws.onopen = () => {
+        if (this.closedManually || this.ws !== ws) {
+          ws.close();
+          return;
+        }
+        this.reconnectAttempts = 0;
         this.callbacks.onStatusChange?.('connected');
         while (this.pendingMessages.length > 0) {
           const msg = this.pendingMessages.shift();
@@ -124,7 +135,9 @@ export class MultiplayerClient {
         this.requestRoomList();
         this.sendPing();
         if (this.pingTimer) window.clearInterval(this.pingTimer);
-        this.pingTimer = window.setInterval(() => this.sendPing(), 3500);
+        this.pingTimer = window.setInterval(() => {
+          if (typeof document === 'undefined' || !document.hidden) this.sendPing();
+        }, 10000);
       };
 
       ws.onmessage = (event) => {
@@ -138,16 +151,21 @@ export class MultiplayerClient {
       };
 
       ws.onclose = () => {
-        this.ws = null;
+        if (this.ws === ws) this.ws = null;
         if (this.pingTimer) {
           window.clearInterval(this.pingTimer);
           this.pingTimer = null;
         }
         this.callbacks.onStatusChange?.('disconnected');
-        if (!this.closedManually) {
-          window.setTimeout(() => {
-            if (!this.closedManually) this.connect();
-          }, 2500);
+        if (!this.closedManually && this.reconnectAttempts < 3) {
+          const delay = Math.min(20000, 4000 * Math.pow(2, this.reconnectAttempts));
+          this.reconnectAttempts += 1;
+          this.reconnectTimer = window.setTimeout(() => {
+            this.reconnectTimer = null;
+            if (!this.closedManually && (typeof document === 'undefined' || !document.hidden)) {
+              this.connect();
+            }
+          }, delay);
         }
       };
 
@@ -164,13 +182,36 @@ export class MultiplayerClient {
     this.roomCode = null;
     this.hostId = null;
     this.remotePlayers.clear();
+    if (this.reconnectTimer) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     if (this.pingTimer) {
       window.clearInterval(this.pingTimer);
       this.pingTimer = null;
     }
     if (this.ws) {
-      this.ws.close();
+      const ws = this.ws;
       this.ws = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      if (ws.readyState === WebSocket.CONNECTING) {
+        // Defer close until handshake finishes to avoid premature-abort browser warnings
+        ws.onopen = () => {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+        };
+      } else if (ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.close();
+        } catch {
+          // ignore
+        }
+      }
     }
     this.callbacks.onStatusChange?.('disconnected');
   }
@@ -185,6 +226,7 @@ export class MultiplayerClient {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(raw);
     } else {
+      if (this.pendingMessages.length >= 16) this.pendingMessages.shift();
       this.pendingMessages.push(raw);
       if (!this.ws) this.connect();
     }

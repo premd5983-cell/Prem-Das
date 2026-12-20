@@ -68,7 +68,11 @@ function makeRoomCode(): string {
 
 function safeSend(ws: WebSocket, payload: unknown) {
   if (ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(payload));
+    try {
+      ws.send(JSON.stringify(payload));
+    } catch {
+      // ignore half-closed socket write errors
+    }
   }
 }
 
@@ -77,7 +81,11 @@ function broadcastRoom(room: Room, payload: unknown, excludeId?: string) {
   for (const [pid, member] of room.players) {
     if (pid === excludeId) continue;
     if (member.ws.readyState === WebSocket.OPEN) {
-      member.ws.send(raw);
+      try {
+        member.ws.send(raw);
+      } catch {
+        // ignore half-closed socket write errors
+      }
     }
   }
 }
@@ -121,7 +129,10 @@ readyPromise.catch((err) => {
 
 const server = createServer((req, res) => {
   if (req.url === '/api/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    });
     res.end(JSON.stringify({ ok: true, ready: nextReady }));
     return;
   }
@@ -140,7 +151,7 @@ const server = createServer((req, res) => {
   handle(req, res);
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
 server.on('upgrade', (request, socket, head) => {
   const url = request.url || '';
@@ -156,6 +167,7 @@ server.on('upgrade', (request, socket, head) => {
 wss.on('connection', (ws) => {
   let joinedRoom: Room | null = null;
   let clientPlayerId: string | null = null;
+  let lastPlayerUpdateMs = 0;
 
   const leaveCurrentRoom = (notifySelf = false) => {
     if (!joinedRoom || !clientPlayerId) return;
@@ -369,6 +381,9 @@ wss.on('connection', (ws) => {
     }
 
     if (type === 'player:update') {
+      const nowMs = Date.now();
+      if (nowMs - lastPlayerUpdateMs < 45) return;
+      lastPlayerUpdateMs = nowMs;
       const entry = joinedRoom.players.get(clientPlayerId);
       if (!entry) return;
       const patch = (msg.state || {}) as Partial<PlayerNetState>;
@@ -521,3 +536,17 @@ wss.on('connection', (ws) => {
 server.listen(port, hostname, () => {
   console.log(`IRON REGIME server + WebSocket multiplayer ready on http://${hostname}:${port}`);
 });
+
+const shutdown = () => {
+  wss.clients.forEach((client) => {
+    try {
+      client.terminate();
+    } catch {
+      // ignore
+    }
+  });
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
+};
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

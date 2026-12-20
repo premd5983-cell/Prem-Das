@@ -175,64 +175,64 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
   const paintMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: skin.bodyHex,
-      metalness: skin.clearcoat > 0.7 ? 0.82 : 0.56,
-      roughness: skin.clearcoat > 0.7 ? 0.16 : 0.36,
-      clearcoat: Math.max(0.85, skin.clearcoat),
-      clearcoatRoughness: skin.clearcoat > 0.7 ? 0.06 : 0.22,
+      metalness: skin.clearcoat > 0.7 ? 0.86 : 0.60,
+      roughness: skin.clearcoat > 0.7 ? 0.13 : 0.32,
+      clearcoat: Math.max(0.92, skin.clearcoat),
+      clearcoatRoughness: skin.clearcoat > 0.7 ? 0.04 : 0.18,
       reflectivity: 1.0,
-      envMapIntensity: 1.45,
+      envMapIntensity: 1.65,
     }),
   );
   const trimMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: skin.trimHex,
-      metalness: 0.72,
-      roughness: 0.32,
-      envMapIntensity: 1.25,
+      metalness: 0.74,
+      roughness: 0.28,
+      envMapIntensity: 1.35,
     }),
   );
   const darkMetalMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#10141a',
-      metalness: 0.88,
-      roughness: 0.26,
-      envMapIntensity: 1.2,
+      color: '#0e1218',
+      metalness: 0.90,
+      roughness: 0.24,
+      envMapIntensity: 1.25,
     }),
   );
   const chromeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#d8e2ee',
+      color: '#e0e8f4',
       metalness: 0.98,
-      roughness: 0.10,
-      envMapIntensity: 1.5,
+      roughness: 0.08,
+      envMapIntensity: 1.65,
     }),
   );
   const caliperMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: '#d4221a',
-      metalness: 0.55,
-      roughness: 0.22,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.12,
+      color: '#e0241b',
+      metalness: 0.58,
+      roughness: 0.18,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.09,
     }),
   );
   const rotorMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: '#8e98a4',
-      metalness: 0.94,
-      roughness: 0.26,
-      envMapIntensity: 1.35,
+      color: '#949eab',
+      metalness: 0.95,
+      roughness: 0.22,
+      envMapIntensity: 1.45,
     }),
   );
   const glassMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: '#07111e',
-      metalness: 0.32,
-      roughness: 0.03,
+      color: '#050d18',
+      metalness: 0.42,
+      roughness: 0.025,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
+      clearcoatRoughness: 0.015,
       reflectivity: 1.0,
-      envMapIntensity: 1.85,
+      envMapIntensity: 2.05,
     }),
   );
 

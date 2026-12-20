@@ -15,9 +15,40 @@ export function ServiceWorkerRegistrar() {
     window.addEventListener('offline', syncOnline);
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {
-        // Ignore registration errors in restricted preview frames
-      });
+      const host = window.location.hostname;
+      const isDevPreview =
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        host.includes('ais-dev-');
+
+      if (isDevPreview) {
+        navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => {
+            regs.forEach((reg) => {
+              void reg.unregister();
+            });
+          })
+          .catch(() => {});
+        if ('caches' in window) {
+          caches
+            .keys()
+            .then((keys) => {
+              keys
+                .filter((k) => k.startsWith('iron-regime-pwa-'))
+                .forEach((k) => {
+                  void caches.delete(k);
+                });
+            })
+            .catch(() => {});
+        }
+      } else {
+        navigator.serviceWorker
+          .register('/sw.js', { updateViaCache: 'none' })
+          .catch(() => {
+            // Ignore registration errors in restricted preview frames
+          });
+      }
     }
 
     return () => {

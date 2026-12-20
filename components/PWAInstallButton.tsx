@@ -78,7 +78,7 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
       </button>
 
       {showGuide && (
-        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-4">
           <div className="w-full max-w-md rounded-2xl border border-white/25 bg-[linear-gradient(135deg,rgba(255,255,255,0.12)_0%,rgba(12,18,30,0.92)_50%,rgba(7,10,18,0.98)_100%)] p-6 text-slate-100 shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/15 pb-3">
               <div className="flex items-center gap-2">

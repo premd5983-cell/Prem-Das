@@ -3595,9 +3595,14 @@ export function stepWorldSimulation(
         moveX = (-dxToP / Math.max(0.1, distToP)) * moveSpeed * 0.65;
         moveZ = (-dzToP / Math.max(0.1, distToP)) * moveSpeed * 0.65;
       } else {
-        const strafeDir = bot.patrolAngle % 2 > 1 ? 1 : -1;
-        moveX = (-dzToP / Math.max(0.1, distToP)) * moveSpeed * 0.6 * strafeDir;
-        moveZ = (dxToP / Math.max(0.1, distToP)) * moveSpeed * 0.6 * strafeDir;
+        const strafeWave = Math.sin(state.elapsedTime * 0.92 + bot.patrolAngle * 3.17);
+        const strafeDir = strafeWave >= 0 ? 1 : -1;
+        const strafeSpeed = moveSpeed * (0.58 + 0.18 * Math.abs(strafeWave));
+        const flankPush = bot.archetype === 'flanker' ? 0.22 : 0.08 * Math.cos(state.elapsedTime * 0.65 + bot.patrolAngle);
+        const nx = dxToP / Math.max(0.1, distToP);
+        const nz = dzToP / Math.max(0.1, distToP);
+        moveX = (-nz * strafeDir + nx * flankPush) * strafeSpeed;
+        moveZ = (nx * strafeDir + nz * flankPush) * strafeSpeed;
       }
 
       bot.vx = moveX;

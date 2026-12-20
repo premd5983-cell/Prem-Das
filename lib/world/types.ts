@@ -403,7 +403,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   gyroAim: false,
   botDifficulty: 'veteran',
   cameraMode: 'tpp',
-  timeOfDay: 'day',
+  timeOfDay: 'night',
 };
 
 export type PetCategory = 'animal' | 'fantasy' | 'none';

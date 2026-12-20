@@ -106,7 +106,7 @@ export function InteractiveMapModal({
       role="dialog"
       aria-modal="true"
       aria-label="Interactive Tactical Map"
-      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-sm"
+      className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/86 p-3 sm:p-6"
     >
       <div className="flex h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/25 bg-[linear-gradient(135deg,rgba(255,255,255,0.10)_0%,rgba(12,18,30,0.88)_45%,rgba(7,10,18,0.96)_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_28px_80px_rgba(0,0,0,0.85)]">
         {/* Header */}
@@ -392,7 +392,7 @@ export function InteractiveMapModal({
             </div>
 
             {/* Floating Liquid Glass Zoom Controls */}
-            <div className="absolute right-4 bottom-4 flex flex-col gap-1.5 rounded-2xl border border-white/20 bg-black/65 p-2 shadow-xl backdrop-blur-md">
+            <div className="absolute right-4 bottom-4 flex flex-col gap-1.5 rounded-2xl border border-white/20 bg-[#070b14]/92 p-2 shadow-xl">
               <button
                 type="button"
                 onClick={() => setZoom((z) => clampZoom(z + 0.35))}
@@ -423,7 +423,7 @@ export function InteractiveMapModal({
             </div>
 
             {/* Map Legend */}
-            <div className="absolute left-4 bottom-4 flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-black/65 px-3 py-2 font-mono text-[10px] text-slate-200 backdrop-blur-md">
+            <div className="absolute left-4 bottom-4 flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-[#070b14]/92 px-3 py-2 font-mono text-[10px] text-slate-200">
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f5b027]" /> YOU</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-rose-500" /> HOSTILES</span>
               <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-cyan-400" /> ALLY</span>

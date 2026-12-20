@@ -16,7 +16,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import type {
   BackpackId,
   GameMode,
@@ -314,6 +314,7 @@ export async function setPlayerPresence(
 }
 
 export async function fetchFirestoreLeaderboard(maxRows = 12): Promise<LeaderboardEntry[]> {
+  if (!auth.currentUser) return [];
   try {
     const q = query(collection(db, 'players'), orderBy('kills', 'desc'), limit(maxRows));
     const snap = await getDocs(q);
@@ -340,7 +341,7 @@ export async function searchPlayersByCallsign(
   excludeUid: string,
 ): Promise<Array<{ uid: string; callsign: string; level: number; online: boolean; activeRoomCode: string }>> {
   const clean = searchText.trim().toLowerCase();
-  if (clean.length < 2) return [];
+  if (!auth.currentUser || clean.length < 2) return [];
   try {
     const q = query(
       collection(db, 'players'),
@@ -517,12 +518,22 @@ export function subscribeSocialRealtime(
   },
 ): Unsubscribe {
   const unsubs: Unsubscribe[] = [];
+  const friendProfileCache = new Map<
+    string,
+    { callsign: string; online: boolean; activeRoomCode: string; level: number; fetchedAt: number }
+  >();
+  const FRIEND_CACHE_TTL_MS = 60_000;
 
-  const qFriends = query(collection(db, 'friendships'), where('uids', 'array-contains', uid));
+  const qFriends = query(
+    collection(db, 'friendships'),
+    where('uids', 'array-contains', uid),
+    limit(25),
+  );
   unsubs.push(
     onSnapshot(
       qFriends,
       async (snap) => {
+        const now = Date.now();
         const rows = await Promise.all(
           snap.docs.map(async (d) => {
             const data = d.data() as { uids?: string[]; callsigns?: Record<string, string> };
@@ -532,17 +543,32 @@ export function subscribeSocialRealtime(
             let activeRoomCode = '';
             let level = 1;
             if (friendUid) {
-              try {
-                const pSnap = await getDoc(doc(db, 'players', friendUid));
-                if (pSnap.exists()) {
-                  const p = pSnap.data() as FirestorePlayerProfile;
-                  friendCallsign = p.callsign || friendCallsign;
-                  online = Boolean(p.online);
-                  activeRoomCode = p.activeRoomCode || '';
-                  level = Number(p.level || 1);
+              const cached = friendProfileCache.get(friendUid);
+              if (cached && now - cached.fetchedAt < FRIEND_CACHE_TTL_MS) {
+                friendCallsign = cached.callsign;
+                online = cached.online;
+                activeRoomCode = cached.activeRoomCode;
+                level = cached.level;
+              } else {
+                try {
+                  const pSnap = await getDoc(doc(db, 'players', friendUid));
+                  if (pSnap.exists()) {
+                    const p = pSnap.data() as FirestorePlayerProfile;
+                    friendCallsign = p.callsign || friendCallsign;
+                    online = Boolean(p.online);
+                    activeRoomCode = p.activeRoomCode || '';
+                    level = Number(p.level || 1);
+                    friendProfileCache.set(friendUid, {
+                      callsign: friendCallsign,
+                      online,
+                      activeRoomCode,
+                      level,
+                      fetchedAt: now,
+                    });
+                  }
+                } catch {
+                  // fallback to cached friendship metadata
                 }
-              } catch {
-                // fallback to cached friendship metadata
               }
             }
             return {
@@ -565,6 +591,7 @@ export function subscribeSocialRealtime(
     collection(db, 'friendRequests'),
     where('toUid', '==', uid),
     where('status', '==', 'pending'),
+    limit(20),
   );
   unsubs.push(
     onSnapshot(
@@ -584,6 +611,7 @@ export function subscribeSocialRealtime(
     collection(db, 'squadInvites'),
     where('toUid', '==', uid),
     where('status', '==', 'pending'),
+    limit(20),
   );
   unsubs.push(
     onSnapshot(

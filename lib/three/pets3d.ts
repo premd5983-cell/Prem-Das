@@ -152,6 +152,57 @@ function createPetCoatTexture(
 }
 
 /**
+ * Generates a procedural sRGB dragon wing membrane texture with ember-warm inner glow,
+ * leathery dark border shading, and branching organic veins.
+ */
+function createDragonWingTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+
+  const grad = ctx.createRadialGradient(28, 128, 12, 128, 128, 220);
+  grad.addColorStop(0, '#c2512b');
+  grad.addColorStop(0.38, '#7c2e22');
+  grad.addColorStop(0.76, '#3d1c1d');
+  grad.addColorStop(1, '#1f1215');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Branching organic wing veins
+  ctx.strokeStyle = 'rgba(24, 10, 12, 0.55)';
+  for (let i = 0; i < 6; i++) {
+    ctx.lineWidth = 2.6 - i * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(0, 118 + i * 6);
+    ctx.quadraticCurveTo(95, 70 + i * 30, 248, 22 + i * 44);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = 'rgba(235, 130, 62, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(20, 118 + i * 6);
+    ctx.quadraticCurveTo(100, 74 + i * 30, 238, 28 + i * 44);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(24, 10, 12, 0.55)';
+  }
+
+  // Fine leather grain speckles
+  for (let i = 0; i < 800; i++) {
+    const x = (i * 47.3) % 256;
+    const y = (i * 89.7) % 256;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 180, 110, 0.08)' : 'rgba(12, 6, 8, 0.16)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
  * Builds a realistic, compact, knee-high 3D companion pet (Dragon, Unicorn, Cat, or Lion).
  * Every pet is pivoted at bottom-center (y = 0 at paws/hooves) and sized naturally small (~0.38m–0.56m tall).
  */
@@ -183,6 +234,8 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
   const tailPivot = new THREE.Group();
   let wingLeftPivot: THREE.Group | null = null;
   let wingRightPivot: THREE.Group | null = null;
+  let wingLeftOuterPivot: THREE.Group | null = null;
+  let wingRightOuterPivot: THREE.Group | null = null;
   const legPivots: THREE.Group[] = [];
 
   const eyeDarkMat = trackMat(
@@ -261,34 +314,40 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
   if (petId === 'dragon') {
     // 1. EMBER DRAKE — Small Realistic Armored Dragon (~0.46m tall)
     const scaleTex = trackTex(createPetCoatTexture('scales'));
+    const wingTex = trackTex(createDragonWingTexture());
     const bodyMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#345e50',
+        color: '#9ad8c4',
         map: scaleTex,
-        roughness: 0.44,
+        roughness: 0.36,
         metalness: 0.28,
       }),
     );
     const bellyMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#c49b63',
-        roughness: 0.58,
+        color: '#d4a668',
+        roughness: 0.56,
         metalness: 0.16,
       }),
     );
     const hornMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#d8cfb8',
-        roughness: 0.38,
-        metalness: 0.12,
+        color: '#e6dcc5',
+        roughness: 0.32,
+        metalness: 0.16,
       }),
     );
     const wingMembraneMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#7d3b2b',
-        roughness: 0.64,
-        metalness: 0.08,
+        color: '#f2c4b3',
+        map: wingTex,
+        emissive: new THREE.Color('#6b2410'),
+        emissiveIntensity: 0.36,
+        roughness: 0.56,
+        metalness: 0.06,
         side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.96,
       }),
     );
 
@@ -321,26 +380,54 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     headPivot.position.set(0, 0.43, 0.24);
     bodyPivot.add(headPivot);
 
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082, 12, 10)), bodyMat);
-    skull.scale.set(0.92, 0.85, 1.15);
+    // Sculpted head + tapered snout, flared nostrils, brow ridges & swept horns
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082, 14, 12)), bodyMat);
+    skull.scale.set(0.92, 0.84, 1.18);
     headPivot.add(skull);
 
-    const snout = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.092, 0.055, 0.135)), bodyMat);
-    snout.position.set(0, -0.01, 0.105);
+    const snout = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.044, 0.086, 8, 12)), bodyMat);
+    snout.rotation.x = Math.PI / 2 + 0.08;
+    snout.scale.set(1.06, 1.0, 0.78);
+    snout.position.set(0, -0.008, 0.105);
     headPivot.add(snout);
 
-    const lowerJaw = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.076, 0.028, 0.115)), bellyMat);
-    lowerJaw.position.set(0, -0.045, 0.092);
+    const lowerJaw = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.032, 0.072, 6, 10)), bellyMat);
+    lowerJaw.rotation.x = Math.PI / 2;
+    lowerJaw.scale.set(1.0, 1.0, 0.62);
+    lowerJaw.position.set(0, -0.042, 0.095);
     headPivot.add(lowerJaw);
 
-    const hornGeo = trackGeo(new THREE.ConeGeometry(0.018, 0.125, 7));
+    const browGeo = trackGeo(new THREE.CapsuleGeometry(0.014, 0.048, 4, 8));
+    const nostrilGeo = trackGeo(new THREE.SphereGeometry(0.011, 8, 6));
+    const cheekHornGeo = trackGeo(new THREE.ConeGeometry(0.012, 0.068, 6));
+    const hornGeo = trackGeo(new THREE.ConeGeometry(0.019, 0.14, 8));
     for (const s of [-1, 1]) {
+      const brow = new THREE.Mesh(browGeo, hornMat);
+      brow.position.set(s * 0.046, 0.042, 0.045);
+      brow.rotation.set(Math.PI / 2 - 0.18, s * 0.25, 0);
+      headPivot.add(brow);
+
+      const nostril = new THREE.Mesh(nostrilGeo, hornMat);
+      nostril.position.set(s * 0.022, 0.012, 0.155);
+      headPivot.add(nostril);
+
+      const cheekHorn = new THREE.Mesh(cheekHornGeo, hornMat);
+      cheekHorn.position.set(s * 0.064, -0.012, -0.024);
+      cheekHorn.rotation.set(-0.98, 0, s * -0.82);
+      headPivot.add(cheekHorn);
+
       const horn = new THREE.Mesh(hornGeo, hornMat);
-      horn.position.set(s * 0.048, 0.068, -0.048);
-      horn.rotation.set(-0.92, 0, s * -0.26);
+      horn.position.set(s * 0.048, 0.072, -0.052);
+      horn.rotation.set(-0.96, 0, s * -0.28);
       headPivot.add(horn);
     }
-    addEyes(headPivot, 0.054, 0.015, 0.068, 0.018, eyeAmberMat);
+    addEyes(headPivot, 0.054, 0.016, 0.068, 0.018, eyeAmberMat);
+
+    // Subtle brass-gold collar ring hugging base of dragon neck
+    const collarBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.076, 0.010, 6, 18)), collarGoldMat);
+    collarBand.rotation.x = Math.PI / 2 - 0.35;
+    collarBand.position.set(0, 0.31, 0.16);
+    bodyPivot.add(collarBand);
 
     // 4 Muscular Dragon Legs + Claws
     const legGeo = trackGeo(new THREE.CapsuleGeometry(0.036, 0.13, 6, 8));
@@ -365,34 +452,84 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       legPivots.push(lp);
     }
 
-    // Articulated Bat-Style Sculpted Dragon Wings
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.lineTo(0.24, 0.14);
-    wingShape.lineTo(0.42, 0.05);
-    wingShape.lineTo(0.32, -0.12);
-    wingShape.lineTo(0.20, -0.08);
-    wingShape.lineTo(0.09, -0.16);
-    wingShape.closePath();
-    const wingMemGeo = trackGeo(new THREE.ShapeGeometry(wingShape));
-    const wingArmGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.018, 0.30, 6));
+    // Two-Segment Articulated Dragon Wings (Inner Arm Pivot + Outer Hand/Tip Pivot + Fanned Spars)
+    const innerMemShape = new THREE.Shape();
+    innerMemShape.moveTo(0, 0);
+    innerMemShape.quadraticCurveTo(0.09, 0.09, 0.17, 0.10);
+    innerMemShape.lineTo(0.18, -0.09);
+    innerMemShape.quadraticCurveTo(0.09, -0.05, 0, -0.11);
+    innerMemShape.closePath();
+    const innerMemGeo = trackGeo(new THREE.ShapeGeometry(innerMemShape, 6));
+
+    const outerMemShape = new THREE.Shape();
+    outerMemShape.moveTo(0, 0.10);
+    outerMemShape.quadraticCurveTo(0.14, 0.16, 0.28, 0.04);
+    outerMemShape.quadraticCurveTo(0.18, -0.01, 0.16, -0.11);
+    outerMemShape.quadraticCurveTo(0.09, -0.04, 0.05, -0.14);
+    outerMemShape.quadraticCurveTo(0.02, -0.08, 0, -0.09);
+    outerMemShape.closePath();
+    const outerMemGeo = trackGeo(new THREE.ShapeGeometry(outerMemShape, 8));
+
+    const innerBoneGeo = trackGeo(new THREE.CapsuleGeometry(0.016, 0.17, 6, 8));
+    const sparLongGeo = trackGeo(new THREE.CylinderGeometry(0.005, 0.011, 0.26, 6));
+    const sparMidGeo = trackGeo(new THREE.CylinderGeometry(0.004, 0.009, 0.21, 6));
+    const clawSpurGeo = trackGeo(new THREE.ConeGeometry(0.012, 0.052, 6));
 
     for (const s of [-1, 1]) {
-      const wp = new THREE.Group();
-      wp.position.set(s * 0.095, 0.30, 0.04);
-      const arm = new THREE.Mesh(wingArmGeo, bodyMat);
-      arm.rotation.z = s * -1.18;
-      arm.position.set(s * 0.13, 0.06, 0);
-      wp.add(arm);
+      const wpInner = new THREE.Group();
+      wpInner.position.set(s * 0.088, 0.30, 0.04);
 
-      const mem = new THREE.Mesh(wingMemGeo, wingMembraneMat);
-      mem.scale.x = s;
-      mem.rotation.y = s * -0.18;
-      wp.add(mem);
+      const humerus = new THREE.Mesh(innerBoneGeo, bodyMat);
+      humerus.rotation.z = s * -1.08;
+      humerus.position.set(s * 0.09, 0.05, 0);
+      wpInner.add(humerus);
 
-      bodyPivot.add(wp);
-      if (s === -1) wingLeftPivot = wp;
-      else wingRightPivot = wp;
+      const innerMem = new THREE.Mesh(innerMemGeo, wingMembraneMat);
+      innerMem.scale.x = s;
+      innerMem.rotation.x = -0.18;
+      wpInner.add(innerMem);
+
+      // Outer wing joint at elbow/wrist
+      const wpOuter = new THREE.Group();
+      wpOuter.position.set(s * 0.17, 0.0, 0.0);
+
+      // Clawed thumb spur at wing apex
+      const spur = new THREE.Mesh(clawSpurGeo, hornMat);
+      spur.position.set(s * 0.01, 0.125, 0.015);
+      spur.rotation.z = s * -0.35;
+      wpOuter.add(spur);
+
+      // 3 fanned wing-finger bone spars
+      const spar1 = new THREE.Mesh(sparLongGeo, bodyMat);
+      spar1.position.set(s * 0.14, 0.075, 0);
+      spar1.rotation.z = s * -1.78;
+      wpOuter.add(spar1);
+
+      const spar2 = new THREE.Mesh(sparMidGeo, bodyMat);
+      spar2.position.set(s * 0.09, 0.0, -0.005);
+      spar2.rotation.z = s * -2.28;
+      wpOuter.add(spar2);
+
+      const spar3 = new THREE.Mesh(sparMidGeo, bodyMat);
+      spar3.scale.set(0.85, 0.82, 0.85);
+      spar3.position.set(s * 0.04, -0.02, -0.008);
+      spar3.rotation.z = s * -2.72;
+      wpOuter.add(spar3);
+
+      const outerMem = new THREE.Mesh(outerMemGeo, wingMembraneMat);
+      outerMem.scale.x = s;
+      outerMem.rotation.x = -0.14;
+      wpOuter.add(outerMem);
+
+      wpInner.add(wpOuter);
+      bodyPivot.add(wpInner);
+      if (s === -1) {
+        wingLeftPivot = wpInner;
+        wingLeftOuterPivot = wpOuter;
+      } else {
+        wingRightPivot = wpInner;
+        wingRightOuterPivot = wpOuter;
+      }
     }
 
     // Long Tapered Dragon Tail + Spade Tip
@@ -796,29 +933,43 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }
     addEyes(headPivot, 0.044, 0.012, 0.046, 0.014, eyeDarkMat);
 
-    // Feathered articulated wings
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0);
-    wingShape.lineTo(0.22, 0.12);
-    wingShape.lineTo(0.36, 0.02);
-    wingShape.lineTo(0.28, -0.10);
-    wingShape.lineTo(0.12, -0.12);
-    wingShape.closePath();
-    const wingGeo = trackGeo(new THREE.ShapeGeometry(wingShape));
+    // Two-segment feathered articulated phoenix wings
+    const featherGeo = trackGeo(new THREE.CapsuleGeometry(0.022, 0.13, 5, 8));
     for (const s of [-1, 1]) {
-      const wp = new THREE.Group();
-      wp.position.set(s * 0.082, 0.25, 0.02);
-      const wingMesh = new THREE.Mesh(wingGeo, bodyMat);
-      wingMesh.scale.x = s;
-      wingMesh.material = bodyMat;
-      wp.add(wingMesh);
-      const trim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.022, 0.018)), goldPlumeMat);
-      trim.position.set(s * 0.14, 0.04, 0.008);
-      trim.rotation.z = s * 0.25;
-      wp.add(trim);
-      bodyPivot.add(wp);
-      if (s === -1) wingLeftPivot = wp;
-      else wingRightPivot = wp;
+      const wpInner = new THREE.Group();
+      wpInner.position.set(s * 0.082, 0.25, 0.02);
+
+      const innerBase = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.026, 0.12, 6, 8)), bodyMat);
+      innerBase.rotation.z = s * -1.25;
+      innerBase.position.set(s * 0.065, 0.03, 0);
+      wpInner.add(innerBase);
+
+      for (let f = 0; f < 3; f++) {
+        const sec = new THREE.Mesh(featherGeo, f === 0 ? goldPlumeMat : bodyMat);
+        sec.position.set(s * (0.06 + f * 0.032), -0.02 - f * 0.01, -0.01 - f * 0.012);
+        sec.rotation.z = s * (-1.9 + f * 0.16);
+        sec.scale.set(0.95, 1.0, 0.35);
+        wpInner.add(sec);
+      }
+
+      const wpOuter = new THREE.Group();
+      wpOuter.position.set(s * 0.13, 0.04, 0);
+      for (let f = 0; f < 4; f++) {
+        const prim = new THREE.Mesh(featherGeo, f % 2 === 0 ? goldPlumeMat : bodyMat);
+        prim.position.set(s * (0.065 + f * 0.026), 0.01 - f * 0.022, -0.008 - f * 0.012);
+        prim.rotation.z = s * (-1.55 - f * 0.18);
+        prim.scale.set(0.82, 1.15 - f * 0.08, 0.30);
+        wpOuter.add(prim);
+      }
+      wpInner.add(wpOuter);
+      bodyPivot.add(wpInner);
+      if (s === -1) {
+        wingLeftPivot = wpInner;
+        wingLeftOuterPivot = wpOuter;
+      } else {
+        wingRightPivot = wpInner;
+        wingRightOuterPivot = wpOuter;
+      }
     }
 
     // 2 Slender bird legs + talons
@@ -1108,27 +1259,41 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
           : Math.sin(timeSec * 2.2) * 0.008;
     }
 
-    headPivot.rotation.y = Math.sin(timeSec * 1.15) * 0.18;
-    headPivot.rotation.x = Math.sin(timeSec * 1.9) * 0.06 + (excited ? -0.12 : 0);
+    // Subtle chest breathing expansion + grounded weight shift
+    const breath = Math.sin(timeSec * 2.15) * 0.024;
+    bodyPivot.scale.set(1 + breath * 0.45, 1 + breath, 1 + breath * 0.35);
+
+    // Curious organic head scan & periodic gentle tilt
+    headPivot.rotation.y = Math.sin(timeSec * 1.12) * 0.20 + Math.sin(timeSec * 0.47) * 0.09;
+    headPivot.rotation.x = Math.sin(timeSec * 1.85) * 0.065 + (excited ? -0.14 : 0);
+    headPivot.rotation.z = Math.sin(timeSec * 0.86) * 0.09;
 
     // Enthusiastic dog wag vs graceful feline/drake sway
-    const tailFreq = isDog ? (moving ? 9.5 : 5.6) : moving ? 6.5 : 3.1;
-    const tailAmp = isDog ? 0.52 : 0.36;
+    const tailFreq = isDog ? (moving ? 9.5 : 5.6) : moving ? 6.5 : 2.9;
+    const tailAmp = isDog ? 0.54 : 0.38;
     tailPivot.rotation.y = Math.sin(timeSec * tailFreq) * tailAmp;
-    tailPivot.rotation.z = Math.cos(timeSec * 2.4) * 0.1;
+    tailPivot.rotation.z = Math.cos(timeSec * 2.3) * 0.12;
+    tailPivot.rotation.x = Math.sin(timeSec * 1.7) * 0.06;
 
-    // Dragon & Phoenix wingbeat cycle
+    // Two-segment articulated wingbeat cycle (outer wingtip lags inner arm for realistic lift & fold)
     if (wingLeftPivot && wingRightPivot) {
-      const flapAmp = moving || excited ? 0.58 : 0.26;
-      const flapFreq = moving || excited ? 6.8 : 2.5;
-      const flap = Math.sin(timeSec * flapFreq) * flapAmp + 0.18;
-      wingLeftPivot.rotation.z = -flap;
-      wingRightPivot.rotation.z = flap;
+      const flapAmp = moving || excited ? 0.52 : 0.24;
+      const flapFreq = moving || excited ? 6.2 : 2.35;
+      const innerFlap = Math.sin(timeSec * flapFreq) * flapAmp + 0.16;
+      const outerFold = Math.sin(timeSec * flapFreq - 0.62) * (flapAmp * 0.72) - 0.12;
+      wingLeftPivot.rotation.z = -innerFlap;
+      wingRightPivot.rotation.z = innerFlap;
+      wingLeftPivot.rotation.y = Math.sin(timeSec * flapFreq) * 0.08;
+      wingRightPivot.rotation.y = -Math.sin(timeSec * flapFreq) * 0.08;
+      if (wingLeftOuterPivot && wingRightOuterPivot) {
+        wingLeftOuterPivot.rotation.z = -outerFold;
+        wingRightOuterPivot.rotation.z = outerFold;
+      }
     }
 
     for (let i = 0; i < legPivots.length; i++) {
       const phase = isRabbit ? (i < 2 ? 0 : Math.PI) : i === 0 || i === 3 ? 0 : Math.PI;
-      legPivots[i].rotation.x = moving ? Math.sin(timeSec * rate + phase) * 0.48 : 0;
+      legPivots[i].rotation.x = moving ? Math.sin(timeSec * rate + phase) * 0.48 : Math.sin(timeSec * 1.6 + phase) * 0.025;
     }
   };
 

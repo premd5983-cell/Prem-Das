@@ -31,9 +31,9 @@ service cloud.firestore {
         && (!('activeRoomCode' in data) || validString(data.activeRoomCode, 0, 12));
     }
 
-    // Public non-PII operator profiles & global leaderboard
+    // Authenticated non-PII operator profiles & global leaderboard
     match /players/{uid} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow create: if isOwner(uid) && validPublicProfile(uid);
       allow update: if isOwner(uid) && validPublicProfile(uid);
       allow delete: if false;
