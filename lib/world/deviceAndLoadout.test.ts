@@ -18,7 +18,7 @@ test('sanitizeLoadout replaces invalid legacy IDs with valid catalog IDs', () =>
     vehicleId: 'gwagon',
     implantId: 'neural_optics',
     visorTintId: 'amber',
-    petId: 'wolf',
+    petId: 'eagle',
     backpackId: 'carbon_wing',
     mapThemeId: 'cyberpunk',
   });
@@ -30,9 +30,13 @@ test('sanitizeLoadout replaces invalid legacy IDs with valid catalog IDs', () =>
   assert.equal(cleaned.vehicleId, DEFAULT_VALID_LOADOUT.vehicleId);
   assert.equal(cleaned.implantId, DEFAULT_VALID_LOADOUT.implantId);
   assert.equal(cleaned.visorTintId, DEFAULT_VALID_LOADOUT.visorTintId);
-  assert.equal(cleaned.petId, 'wolf');
+  assert.equal(cleaned.petId, 'eagle');
   assert.equal(cleaned.backpackId, 'carbon_wing');
   assert.equal(cleaned.mapThemeId, 'cyberpunk');
+
+  // Removed legacy pets safely migrate back to default dragon
+  const migrated = sanitizeLoadout({ petId: 'rabbit' });
+  assert.equal(migrated.petId, 'dragon');
 });
 
 test('mergeLoadoutSources preserves newer local selection over stale remote snapshot', () => {
@@ -60,19 +64,19 @@ test('mergeLoadoutSources preserves newer local selection over stale remote snap
 test('mergeLoadoutSources adopts newer valid remote selection while guarding invalid IDs', () => {
   const local = {
     operatorId: 'kaelen',
-    petId: 'cat',
+    petId: 'kappa',
     updatedAt: '2026-12-19T10:00:00.000Z',
   };
   const remote = {
     operatorId: 'drax',
-    petId: 'tiger',
+    petId: 'snake',
     weaponId: 'invalid_gun',
     updatedAt: '2026-12-19T13:00:00.000Z',
   };
 
   const merged = mergeLoadoutSources(local, remote);
   assert.equal(merged.operatorId, 'drax');
-  assert.equal(merged.petId, 'tiger');
+  assert.equal(merged.petId, 'snake');
   assert.equal(merged.weaponId, DEFAULT_VALID_LOADOUT.weaponId);
 });
 

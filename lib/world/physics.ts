@@ -40,614 +40,38 @@ import {
   WorldTreeCollider,
 } from './types';
 
-export const WORLD_RADIUS = 310;
+import {
+  WORLD_RADIUS,
+  groundHeightAt,
+  createWorldTrees,
+  createWorldRocks,
+  createEnterableBuildings,
+  rockSurfaceHeightAt,
+  CENTRAL_OVERPASS_BRIDGE,
+  overpassBridgeSurfaceAt,
+  walkableFloorHeightAt,
+  buildWorldArchitecture,
+  createWorldObstacles,
+} from './worldGeometry';
+
+export {
+  WORLD_RADIUS,
+  groundHeightAt,
+  createWorldTrees,
+  createWorldRocks,
+  createEnterableBuildings,
+  rockSurfaceHeightAt,
+  CENTRAL_OVERPASS_BRIDGE,
+  overpassBridgeSurfaceAt,
+  walkableFloorHeightAt,
+  buildWorldArchitecture,
+  createWorldObstacles,
+};
+
 const GRAVITY = 24.5;
 const PLAYER_RADIUS = 0.44;
 const VEHICLE_RADIUS = 1.95;
 const BIKE_RADIUS = 1.05;
-const DOOR_OPEN_WIDTH = 2.6;
-const DOOR_HEIGHT = 2.65;
-const FLOOR_STEP_HEIGHT = 3.5;
-
-function smoothCorridorFlat(dist: number, flatHalfWidth: number, fadeEnd: number): number {
-  if (dist <= flatHalfWidth) return 1;
-  if (dist >= fadeEnd) return 0;
-  const t = (dist - flatHalfWidth) / (fadeEnd - flatHalfWidth);
-  return 0.5 * (1 + Math.cos(t * Math.PI));
-}
-
-export function groundHeightAt(x: number, z: number): number {
-  const dist = Math.hypot(x, z);
-  const highwayFlat = smoothCorridorFlat(Math.abs(x), 11, 38);
-  const crossroadFlat = smoothCorridorFlat(Math.abs(z), 10, 32);
-  const villageFlat = smoothCorridorFlat(dist, 46, 78);
-  const northOutpostFlat = smoothCorridorFlat(Math.hypot(x + 18, z + 78), 18, 38);
-  const southHouseFlat = smoothCorridorFlat(Math.hypot(x - 22, z - 74), 18, 38);
-  const barracksFlat = smoothCorridorFlat(Math.hypot(x - 88, z + 22), 28, 50);
-  const harborFlat = smoothCorridorFlat(Math.hypot(x + 92, z - 46), 28, 52);
-
-  const flatFactor = Math.max(
-    highwayFlat,
-    crossroadFlat,
-    villageFlat,
-    northOutpostFlat,
-    southHouseFlat,
-    barracksFlat,
-    harborFlat,
-  );
-
-  const rolling =
-    Math.sin(x * 0.022) * Math.cos(z * 0.019) * 3.8 +
-    Math.sin(x * 0.048 + 0.9) * Math.sin(z * 0.041) * 1.4;
-  const ridge = Math.max(0, (dist - 155) * 0.14);
-  const raw = Math.max(0, rolling + 1.8 + ridge);
-
-  return Math.max(0, raw * (1 - flatFactor));
-}
-
-/**
- * Generates deterministic solid tree trunk colliders across the 640m map.
- * Used identically by physics collision (blocking players/cars/bots) and Three.js rendering!
- */
-export function createWorldTrees(mapThemeId: MapThemeId = 'tokyo'): WorldTreeCollider[] {
-  const trees: WorldTreeCollider[] = [];
-  const targetCount = mapThemeId === 'jungle' ? 195 : mapThemeId === 'cyberpunk' ? 92 : 145;
-  const seedShift =
-    mapThemeId === 'tokyo'
-      ? 0
-      : mapThemeId === 'cyberpunk'
-        ? 11
-        : mapThemeId === 'jungle'
-          ? 23
-          : mapThemeId === 'classic'
-            ? 37
-            : 53;
-
-  for (let i = 0; i < 680 && trees.length < targetCount; i++) {
-    const idx = i + seedShift;
-    const angle = idx * 2.39996;
-    const radius = 44 + ((idx * 29.3) % 242);
-    const tx = Math.cos(angle) * radius;
-    const tz = Math.sin(angle) * radius;
-
-    if (Math.abs(tx) < 16 || Math.abs(tz) < 14) continue;
-    if (Math.hypot(tx - 88, tz + 22) < 35 || Math.hypot(tx + 92, tz - 46) < 37) continue;
-    if (Math.hypot(tx + 20, tz + 78) < 22 || Math.hypot(tx - 22, tz - 74) < 22) continue;
-    if (Math.hypot(tx, tz - 18) < 28) continue;
-
-    const scale = mapThemeId === 'jungle' ? 1.15 + ((idx * 0.41) % 0.95) : 0.92 + ((idx * 0.37) % 0.78);
-    trees.push({
-      id: `tree_${trees.length}`,
-      x: tx,
-      z: tz,
-      radius: 0.48 * scale,
-      height: 9.2 * scale,
-      scale,
-      angle,
-    });
-  }
-  return trees;
-}
-
-/**
- * Generates deterministic multi-tier climbable boulders & ridge outcrops across the 640m map.
- * Shared 1:1 between physics collision (solid walls + climbable summit/ledges) and Three.js rendering!
- */
-export function createWorldRocks(mapThemeId: MapThemeId = 'tokyo'): WorldRockCollider[] {
-  const rocks: WorldRockCollider[] = [];
-  // Signature climbable boulders right around Central Plaza so players can climb immediately!
-  const heroRocks: Array<{ x: number; z: number; radius: number; height: number; tiers: number }> = [
-    { x: -11.5, z: 32, radius: 3.1, height: 2.35, tiers: 3 },
-    { x: 15.5, z: 26, radius: 3.5, height: 2.85, tiers: 3 },
-    { x: -29, z: -6, radius: 4.2, height: 3.4, tiers: 3 },
-    { x: 31, z: -8, radius: 3.8, height: 2.95, tiers: 3 },
-    { x: -14, z: -56, radius: 3.6, height: 2.75, tiers: 3 },
-    { x: 16, z: -64, radius: 4.1, height: 3.25, tiers: 3 },
-    { x: 64, z: -34, radius: 4.4, height: 3.5, tiers: 3 },
-    { x: -66, z: 28, radius: 4.2, height: 3.1, tiers: 3 },
-  ];
-
-  heroRocks.forEach((hr, i) => {
-    rocks.push({
-      id: `rock_hero_${i}`,
-      x: hr.x,
-      z: hr.z,
-      baseY: groundHeightAt(hr.x, hr.z),
-      radius: hr.radius,
-      height: hr.height,
-      tiers: hr.tiers,
-      climbable: true,
-      seed: (i + 1) * 1.73,
-    });
-  });
-
-  const targetCount = mapThemeId === 'jungle' || mapThemeId === 'classic' ? 44 : 34;
-  const seedShift =
-    mapThemeId === 'tokyo' ? 5 : mapThemeId === 'cyberpunk' ? 17 : mapThemeId === 'jungle' ? 29 : mapThemeId === 'classic' ? 41 : 59;
-
-  for (let i = 0; i < 240 && rocks.length < targetCount; i++) {
-    const idx = i + seedShift;
-    const angle = idx * 2.39996 + 0.65;
-    const dist = 42 + ((idx * 33.7) % 215);
-    const rx = Math.cos(angle) * dist;
-    const rz = Math.sin(angle) * dist;
-    if (Math.abs(rx) < 15 || Math.abs(rz) < 15) continue;
-    if (Math.hypot(rx - 88, rz + 22) < 28 || Math.hypot(rx + 92, rz - 46) < 30) continue;
-    if (Math.hypot(rx + 20, rz + 78) < 19 || Math.hypot(rx - 22, rz - 74) < 19) continue;
-
-    const radius = 2.6 + ((idx * 0.71) % 2.4);
-    const height = 1.9 + ((idx * 0.53) % 2.1);
-    rocks.push({
-      id: `rock_${rocks.length}`,
-      x: rx,
-      z: rz,
-      baseY: groundHeightAt(rx, rz),
-      radius,
-      height,
-      tiers: height > 2.5 ? 3 : 2,
-      climbable: true,
-      seed: idx * 0.91,
-    });
-  }
-
-  return rocks;
-}
-
-/**
- * Defines 6 enterable houses & tactical compounds across the huge 640m map.
- */
-export function createEnterableBuildings(mapThemeId: MapThemeId = 'tokyo'): EnterableBuilding[] {
-  const theme = MAP_THEMES[mapThemeId];
-  const [c0, c1, c2] = theme.buildingPalette;
-
-  const specs: Array<Omit<EnterableBuilding, 'floorY' | 'stairRamps'>> = [
-    {
-      id: 'house_alpha',
-      name:
-        mapThemeId === 'indian'
-          ? 'Amber Haveli'
-          : mapThemeId === 'jungle'
-            ? 'Canopy Lodge'
-            : mapThemeId === 'classic'
-              ? 'Citadel Outpost'
-              : 'Safehouse Alpha',
-      kind: 'house',
-      x: -18,
-      z: 14,
-      width: 12,
-      depth: 10,
-      floors: 2,
-      floorHeight: FLOOR_STEP_HEIGHT,
-      height: FLOOR_STEP_HEIGHT * 2,
-      hasRooftopAccess: true,
-      wallThickness: 0.42,
-      doorSide: 'east',
-      secondDoorSide: 'south',
-      exteriorHex: c0,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-    {
-      id: 'house_bravo',
-      name: mapThemeId === 'cyberpunk' ? 'Kowloon Deck' : mapThemeId === 'tokyo' ? 'Shibuya Loft' : 'Commander Villa',
-      kind: 'villa',
-      x: 20,
-      z: 8,
-      width: 14,
-      depth: 11,
-      floors: 2,
-      floorHeight: FLOOR_STEP_HEIGHT,
-      height: FLOOR_STEP_HEIGHT * 2,
-      hasRooftopAccess: true,
-      wallThickness: 0.44,
-      doorSide: 'west',
-      secondDoorSide: 'south',
-      exteriorHex: c1,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-    {
-      id: 'house_north',
-      name: 'North Overwatch',
-      kind: 'house',
-      x: -20,
-      z: -78,
-      width: 12,
-      depth: 10,
-      floors: 2,
-      floorHeight: FLOOR_STEP_HEIGHT,
-      height: FLOOR_STEP_HEIGHT * 2,
-      hasRooftopAccess: true,
-      wallThickness: 0.42,
-      doorSide: 'east',
-      secondDoorSide: 'north',
-      exteriorHex: c2,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-    {
-      id: 'house_south',
-      name: 'South Courtyard',
-      kind: 'house',
-      x: 22,
-      z: 74,
-      width: 13,
-      depth: 10,
-      floors: 1,
-      floorHeight: 3.9,
-      height: 3.9,
-      hasRooftopAccess: false,
-      wallThickness: 0.42,
-      doorSide: 'west',
-      secondDoorSide: 'north',
-      exteriorHex: c0,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-    {
-      id: 'barracks_east',
-      name: 'East Citadel HQ',
-      kind: 'barracks',
-      x: 88,
-      z: -22,
-      width: 18,
-      depth: 13,
-      floors: 2,
-      floorHeight: FLOOR_STEP_HEIGHT,
-      height: FLOOR_STEP_HEIGHT * 2,
-      hasRooftopAccess: true,
-      wallThickness: 0.48,
-      doorSide: 'west',
-      secondDoorSide: 'south',
-      exteriorHex: c2,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-    {
-      id: 'hangar_west',
-      name: 'West Tactical Hangar',
-      kind: 'warehouse_open',
-      x: -92,
-      z: 46,
-      width: 20,
-      depth: 15,
-      floors: 1,
-      floorHeight: 5.6,
-      height: 5.6,
-      hasRooftopAccess: false,
-      wallThickness: 0.5,
-      doorSide: 'east',
-      secondDoorSide: 'north',
-      exteriorHex: c1,
-      roofHex: theme.roofHex,
-      trimHex: theme.trimHex,
-    },
-  ];
-
-  return specs.map((b) => {
-    const floorY = groundHeightAt(b.x, b.z);
-    const stairRamps: StairRampSpec[] = [];
-
-    if (b.floors === 2 && b.hasRooftopAccess) {
-      const hw = b.width / 2;
-      const hd = b.depth / 2;
-      // Wide 2.1m exterior tactical stairway hugged along the building's north wall (always clear of south doors)
-      // Flight 1: Ground -> 2nd floor mid-landing (runs west-to-east along north facade)
-      const stairZMin = b.z - hd - 2.35;
-      const stairZMax = b.z - hd - 0.15;
-      stairRamps.push({
-        minX: b.x - hw + 0.4,
-        maxX: b.x + 0.6,
-        minZ: stairZMin,
-        maxZ: stairZMax,
-        fromY: floorY,
-        toY: floorY + b.floorHeight,
-        ascendAxis: 'x+',
-      });
-      // Flight 2: 2nd floor landing -> Rooftop deck (continues east to rooftop parapet entrance)
-      stairRamps.push({
-        minX: b.x + 0.6,
-        maxX: b.x + hw - 0.3,
-        minZ: stairZMin,
-        maxZ: stairZMax,
-        fromY: floorY + b.floorHeight,
-        toY: floorY + b.height + 0.16,
-        ascendAxis: 'x+',
-      });
-      // Top rooftop entry bridge linking stair top cleanly onto the rooftop deck
-      stairRamps.push({
-        minX: b.x + hw - 2.4,
-        maxX: b.x + hw + 0.2,
-        minZ: b.z - hd - 2.35,
-        maxZ: b.z - hd + 1.4,
-        fromY: floorY + b.height + 0.16,
-        toY: floorY + b.height + 0.16,
-        ascendAxis: 'z+',
-      });
-    }
-
-    return {
-      ...b,
-      floorY,
-      stairRamps,
-    };
-  });
-}
-
-/**
- * Computes the walkable elevation at (x, z) accounting for:
- * - Natural terrain height
- * - Building interior ground floors
- * - Multi-story exterior staircases (smooth ramp interpolation!)
- * - 2-story building rooftops (when parachuting onto a roof OR stepping off the top of stairs!)
- */
-export function rockSurfaceHeightAt(rock: WorldRockCollider, x: number, z: number): number | null {
-  const dist = Math.hypot(x - rock.x, z - rock.z);
-  if (dist > rock.radius) return null;
-  const norm = dist / Math.max(0.1, rock.radius);
-  // Multi-tier stepped rock ledges so characters can climb smoothly from outer ledge -> mid tier -> summit!
-  if (norm <= 0.46) {
-    return rock.baseY + rock.height;
-  }
-  if (norm <= 0.74) {
-    return rock.baseY + rock.height * 0.64;
-  }
-  return rock.baseY + rock.height * 0.32;
-}
-
-/**
- * Central Tactical Overpass Bridge spanning the main north-south avenue cleanly
- * with smooth walkable west/east ramps and an elevated steel deck (1:1 with Three.js visuals).
- */
-export const CENTRAL_OVERPASS_BRIDGE = {
-  minZ: -21.2,
-  maxZ: -14.8,
-  westRampMinX: -22.5,
-  westRampMaxX: -12.0,
-  eastRampMinX: 12.0,
-  eastRampMaxX: 22.5,
-  deckHeight: 4.35,
-} as const;
-
-export function overpassBridgeSurfaceAt(x: number, z: number): number | null {
-  const b = CENTRAL_OVERPASS_BRIDGE;
-  if (z < b.minZ - 0.35 || z > b.maxZ + 0.35) return null;
-  if (x < b.westRampMinX - 0.35 || x > b.eastRampMaxX + 0.35) return null;
-
-  const baseY = Math.max(
-    groundHeightAt(b.westRampMinX, (b.minZ + b.maxZ) * 0.5),
-    groundHeightAt(b.eastRampMaxX, (b.minZ + b.maxZ) * 0.5),
-    groundHeightAt(0, (b.minZ + b.maxZ) * 0.5),
-  );
-  const deckY = baseY + b.deckHeight;
-
-  if (x >= b.westRampMaxX && x <= b.eastRampMinX) {
-    return deckY;
-  }
-  if (x < b.westRampMaxX) {
-    const t = Math.max(0, Math.min(1, (x - b.westRampMinX) / (b.westRampMaxX - b.westRampMinX)));
-    return baseY + (deckY - baseY) * t;
-  }
-  const t = Math.max(0, Math.min(1, (b.eastRampMaxX - x) / (b.eastRampMaxX - b.eastRampMinX)));
-  return baseY + (deckY - baseY) * t;
-}
-
-export function walkableFloorHeightAt(
-  x: number,
-  z: number,
-  currentY: number,
-  buildings: EnterableBuilding[],
-  rocks: WorldRockCollider[] = [],
-): number {
-  let bestY = groundHeightAt(x, z);
-
-  // Walkable Central Tactical Overpass Bridge (twin ramps + elevated span across avenue)
-  const bridgeY = overpassBridgeSurfaceAt(x, z);
-  if (bridgeY !== null && currentY + 1.35 >= bridgeY) {
-    bestY = Math.max(bestY, bridgeY);
-  }
-
-  for (const b of buildings) {
-    for (const ramp of b.stairRamps) {
-      if (x >= ramp.minX - 0.32 && x <= ramp.maxX + 0.32 && z >= ramp.minZ - 0.32 && z <= ramp.maxZ + 0.32) {
-        let t = 0;
-        if (ramp.ascendAxis === 'x+') {
-          t = (x - ramp.minX) / Math.max(0.1, ramp.maxX - ramp.minX);
-        } else if (ramp.ascendAxis === 'x-') {
-          t = (ramp.maxX - x) / Math.max(0.1, ramp.maxX - ramp.minX);
-        } else if (ramp.ascendAxis === 'z+') {
-          t = (z - ramp.minZ) / Math.max(0.1, ramp.maxZ - ramp.minZ);
-        } else {
-          t = (ramp.maxZ - z) / Math.max(0.1, ramp.maxZ - ramp.minZ);
-        }
-        t = Math.max(0, Math.min(1, t));
-        const rampY = ramp.fromY + (ramp.toY - ramp.fromY) * t;
-        if (currentY + 1.35 >= rampY) {
-          bestY = Math.max(bestY, rampY);
-        }
-      }
-    }
-
-    const hw = b.width / 2;
-    const hd = b.depth / 2;
-    if (Math.abs(x - b.x) <= hw + 0.3 && Math.abs(z - b.z) <= hd + 0.3) {
-      bestY = Math.max(bestY, b.floorY + 0.1);
-      const roofTopY = b.floorY + b.height + 0.22;
-      if (currentY + 0.95 >= roofTopY) {
-        bestY = Math.max(bestY, roofTopY);
-      }
-    }
-  }
-
-  // Climbable multi-tier boulders & ridge rocks!
-  for (const rock of rocks) {
-    if (!rock.climbable) continue;
-    const surfaceY = rockSurfaceHeightAt(rock, x, z);
-    if (surfaceY !== null && currentY + 1.25 >= surfaceY) {
-      bestY = Math.max(bestY, surfaceY);
-    }
-  }
-
-  return bestY;
-}
-
-export function buildWorldArchitecture(buildings: EnterableBuilding[]): {
-  obstacles: WorldObstacle[];
-  doors: WorldDoor[];
-} {
-  const obstacles: WorldObstacle[] = [];
-  const doors: WorldDoor[] = [];
-
-  for (const b of buildings) {
-    const hw = b.width / 2;
-    const hd = b.depth / 2;
-    const t = b.wallThickness;
-    const ht = t / 2;
-    const doorHalf = DOOR_OPEN_WIDTH / 2;
-
-    const sides: Array<'north' | 'south' | 'east' | 'west'> = ['north', 'south', 'east', 'west'];
-    for (const side of sides) {
-      const hasDoor = side === b.doorSide || side === b.secondDoorSide;
-
-      if (side === 'north' || side === 'south') {
-        const wz = side === 'north' ? b.z - hd + ht : b.z + hd - ht;
-        if (!hasDoor) {
-          obstacles.push({
-            id: `${b.id}_wall_${side}`,
-            x: b.x,
-            z: wz,
-            halfW: hw,
-            halfD: ht,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-        } else {
-          const segW = (b.width - DOOR_OPEN_WIDTH) / 2;
-          obstacles.push({
-            id: `${b.id}_wall_${side}_L`,
-            x: b.x - doorHalf - segW / 2,
-            z: wz,
-            halfW: segW / 2,
-            halfD: ht,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-          obstacles.push({
-            id: `${b.id}_wall_${side}_R`,
-            x: b.x + doorHalf + segW / 2,
-            z: wz,
-            halfW: segW / 2,
-            halfD: ht,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-
-          const hingeX = b.x - doorHalf;
-          const closedYaw = 0;
-          const openYaw = side === 'south' ? Math.PI * 0.58 : -Math.PI * 0.58;
-          doors.push({
-            id: `${b.id}_door_${side}`,
-            buildingId: b.id,
-            label: `${b.name} Door`,
-            hingeX,
-            hingeZ: wz,
-            baseY: b.floorY,
-            centerX: b.x,
-            centerZ: wz,
-            width: DOOR_OPEN_WIDTH,
-            height: DOOR_HEIGHT,
-            thickness: 0.14,
-            closedYaw,
-            openYaw,
-            currentYaw: closedYaw,
-            isOpen: false,
-          });
-        }
-      } else {
-        const wx = side === 'west' ? b.x - hw + ht : b.x + hw - ht;
-        if (!hasDoor) {
-          obstacles.push({
-            id: `${b.id}_wall_${side}`,
-            x: wx,
-            z: b.z,
-            halfW: ht,
-            halfD: hd,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-        } else {
-          const segD = (b.depth - DOOR_OPEN_WIDTH) / 2;
-          obstacles.push({
-            id: `${b.id}_wall_${side}_N`,
-            x: wx,
-            z: b.z - doorHalf - segD / 2,
-            halfW: ht,
-            halfD: segD / 2,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-          obstacles.push({
-            id: `${b.id}_wall_${side}_S`,
-            x: wx,
-            z: b.z + doorHalf + segD / 2,
-            halfW: ht,
-            halfD: segD / 2,
-            height: b.height,
-            baseY: b.floorY,
-            kind: 'wall',
-          });
-
-          const hingeZ = b.z - doorHalf;
-          const closedYaw = -Math.PI / 2;
-          const openYaw = side === 'east' ? closedYaw + Math.PI * 0.58 : closedYaw - Math.PI * 0.58;
-          doors.push({
-            id: `${b.id}_door_${side}`,
-            buildingId: b.id,
-            label: `${b.name} Door`,
-            hingeX: wx,
-            hingeZ,
-            baseY: b.floorY,
-            centerX: wx,
-            centerZ: b.z,
-            width: DOOR_OPEN_WIDTH,
-            height: DOOR_HEIGHT,
-            thickness: 0.14,
-            closedYaw,
-            openYaw,
-            currentYaw: closedYaw,
-            isOpen: false,
-          });
-        }
-      }
-    }
-  }
-
-  obstacles.push(
-    { id: 'tower_central', x: 34, z: -28, halfW: 2.2, halfD: 2.2, height: 11.2, kind: 'tower' },
-    { id: 'tower_barracks', x: 108, z: -42, halfW: 2.2, halfD: 2.2, height: 11.8, kind: 'tower' },
-    { id: 'tower_harbor', x: -116, z: 24, halfW: 2.2, halfD: 2.2, height: 11.4, kind: 'tower' },
-    { id: 'container_v1', x: -12, z: -12, halfW: 1.5, halfD: 3.8, height: 2.8, kind: 'container' },
-    { id: 'container_v2', x: 14, z: -18, halfW: 3.8, halfD: 1.5, height: 2.8, kind: 'container' },
-    { id: 'container_h1', x: -72, z: 62, halfW: 3.8, halfD: 1.5, height: 2.8, kind: 'container' },
-    { id: 'container_h2', x: -82, z: 72, halfW: 1.5, halfD: 3.8, height: 2.8, kind: 'container' },
-    { id: 'container_b1', x: 70, z: -38, halfW: 3.8, halfD: 1.5, height: 2.8, kind: 'container' },
-    { id: 'barrier_road_1', x: -8.5, z: -28, halfW: 2.2, halfD: 0.55, height: 1.15, kind: 'barrier' },
-    { id: 'barrier_road_2', x: 8.5, z: 32, halfW: 2.2, halfD: 0.55, height: 1.15, kind: 'barrier' },
-    { id: 'barrier_east', x: 56, z: -8, halfW: 0.55, halfD: 2.5, height: 1.15, kind: 'barrier' },
-    { id: 'barrier_west', x: -58, z: 10, halfW: 0.55, halfD: 2.5, height: 1.15, kind: 'barrier' },
-  );
-
-  return { obstacles, doors };
-}
-
-export function createWorldObstacles(): WorldObstacle[] {
-  return buildWorldArchitecture(createEnterableBuildings('tokyo')).obstacles;
-}
 
 function getDoorBlocker(door: WorldDoor): WorldObstacle | null {
   if (door.isOpen) return null;
@@ -1826,21 +1250,21 @@ function rayHitsHumanCylinder(
   if (horizLenSq < 1e-5) return null;
 
   const t = (vx * dx + vz * dz) / horizLenSq;
-  if (t < 0.25 || t > maxDist) return null;
+  if (t < 0.05 || t > maxDist) return null;
 
   const hx = ox + dx * t;
   const hy = oy + dy * t;
   const hz = oz + dz * t;
   const radialDist = Math.hypot(hx - tx, hz - tz);
 
-  // Reliable anatomical 3-zone hitboxes: head (1.35..2.02), upper torso/chest (0.72..1.48), lower limbs (0.00..0.76)
-  if (radialDist <= 0.45 && hy >= ty + 1.35 && hy <= ty + 2.02) {
+  // Accurate yet forgiving 3-zone tactical hitboxes matching sculpted PMC soldier rig
+  if (radialDist <= 0.48 && hy >= ty + 1.32 && hy <= ty + 2.08) {
     return { t, headshot: true, zone: 'head', hitX: hx, hitY: hy, hitZ: hz };
   }
-  if (radialDist <= 0.68 && hy >= ty + 0.72 && hy < ty + 1.48) {
+  if (radialDist <= 0.72 && hy >= ty + 0.68 && hy < ty + 1.50) {
     return { t, headshot: false, zone: 'body', hitX: hx, hitY: hy, hitZ: hz };
   }
-  if (radialDist <= 0.60 && hy >= ty + 0.0 && hy < ty + 0.76) {
+  if (radialDist <= 0.64 && hy >= ty - 0.08 && hy < ty + 0.78) {
     return { t, headshot: false, zone: 'limb', hitX: hx, hitY: hy, hitZ: hz };
   }
   return null;
@@ -2405,15 +1829,27 @@ export function stepWorldSimulation(
       }
 
       veh.braking = Boolean(input.handbrake || (input.forward < -0.05 && fwdVel > 0.4));
-      veh.drifting = !isBike && ((input.handbrake && Math.abs(fwdVel) > 6.5) || Math.abs(latVel) > 3.8);
+      const highSpeedHardTurn =
+        !isBike && Math.abs(fwdVel) > 12.5 && Math.abs(input.right) > 0.55 && !input.handbrake;
+      veh.drifting =
+        !isBike &&
+        ((input.handbrake && Math.abs(fwdVel) > 5.8) ||
+          highSpeedHardTurn ||
+          Math.abs(latVel) > 3.2);
       // Speed-sensitive steering curve: agile at low speed, rock-steady at top speed
-      const highSpeedDamp = 1 / (1 + Math.abs(fwdVel) * (isBike ? 0.012 : 0.018));
-      const steerTarget = -input.right * (isBike ? 0.62 : 0.54) * highSpeedDamp;
-      veh.steerAngle += (steerTarget - veh.steerAngle) * Math.min(1, clampedDt * (isBike ? 15 : 12));
+      const highSpeedDamp = 1 / (1 + Math.abs(fwdVel) * (isBike ? 0.012 : 0.017));
+      const steerTarget = -input.right * (isBike ? 0.62 : 0.56) * highSpeedDamp;
+      veh.steerAngle += (steerTarget - veh.steerAngle) * Math.min(1, clampedDt * (isBike ? 15 : 13));
 
-      const speedTurnFactor = Math.min(1, Math.abs(fwdVel) / (isBike ? 1.9 : 2.4));
+      const speedTurnFactor = Math.min(1, Math.abs(fwdVel) / (isBike ? 1.9 : 2.3));
       const dirSign = fwdVel >= -0.05 ? 1 : -1;
-      const driftYawMult = input.handbrake && Math.abs(fwdVel) > 6.5 ? (isBike ? 1.25 : 1.52) : 1.0;
+      const driftYawMult = veh.drifting
+        ? input.handbrake
+          ? 1.56
+          : 1.24
+        : input.handbrake && isBike && Math.abs(fwdVel) > 6.5
+          ? 1.25
+          : 1.0;
       const yawDelta = steerTarget * spec.turnRate * speedTurnFactor * dirSign * driftYawMult * clampedDt;
       veh.yaw += yawDelta;
 
@@ -2422,15 +1858,48 @@ export function stepWorldSimulation(
       const nRightX = Math.cos(veh.yaw);
       const nRightZ = -Math.sin(veh.yaw);
 
-      if (!isBike && input.handbrake && Math.abs(fwdVel) > 6.0 && Math.abs(input.right) > 0.1) {
-        latVel += input.right * Math.abs(fwdVel) * 0.34 * clampedDt * 4.2;
+      // Initiate & sustain controlled tail-out powerslide with safe lateral clamping
+      if (!isBike && veh.drifting && Math.abs(fwdVel) > 5.5 && Math.abs(input.right) > 0.1) {
+        const kickFactor = input.handbrake ? 0.38 : 0.16;
+        latVel += input.right * Math.abs(fwdVel) * kickFactor * clampedDt * 4.0;
       }
-      const lateralGrip = isBike ? 13.5 : input.handbrake ? 1.75 : 7.8;
+      // Subtle counter-steer assistance when steering opposite the slide
+      const counterSteering = !isBike && Math.sign(input.right) !== 0 && Math.sign(input.right) === -Math.sign(latVel);
+      const lateralGrip = isBike
+        ? 13.5
+        : input.handbrake
+          ? counterSteering
+            ? 3.1
+            : 1.48
+          : veh.drifting
+            ? 3.85
+            : 7.9;
       latVel *= Math.exp(-lateralGrip * clampedDt);
+      latVel = Math.max(-15.5, Math.min(15.5, latVel));
+
+      // Keep crisp cornering momentum when powering through a drift
+      if (veh.drifting && input.forward > 0.15 && !input.handbrake) {
+        fwdVel = Math.max(fwdVel, Math.min(topSpeed, Math.hypot(fwdVel, latVel) * 0.985));
+      }
 
       veh.vx = nFwdX * fwdVel + nRightX * latVel;
       veh.vz = nFwdZ * fwdVel + nRightZ * latVel;
       veh.speed = fwdVel;
+
+      // Sparse rear-wheel drift sparks for tactile speed feedback (reuses existing spark pool)
+      if (veh.drifting && Math.abs(latVel) > 3.6 && Math.random() < Math.min(0.65, clampedDt * 18)) {
+        const side = latVel > 0 ? -0.95 : 0.95;
+        events.push({
+          type: 'spark_impact',
+          x: veh.x - nFwdX * 1.45 + nRightX * side,
+          y: veh.y + 0.16,
+          z: veh.z - nFwdZ * 1.45 + nRightZ * side,
+          dirX: -nFwdX * 0.8 + nRightX * side * 0.3,
+          dirY: 0.22,
+          dirZ: -nFwdZ * 0.8 + nRightZ * side * 0.3,
+          intensity: 0.45,
+        });
+      }
 
       const nextX = veh.x + veh.vx * clampedDt;
       const nextZ = veh.z + veh.vz * clampedDt;
@@ -2906,8 +2375,8 @@ export function stepWorldSimulation(
           let dyaw = assistYaw - p.yaw;
           while (dyaw > Math.PI) dyaw -= Math.PI * 2;
           while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-          // Gentle, natural crosshair centering (64% pull on ADS, 54% hip) so shots stay 100% aligned with reticle
-          const pullStrength = p.ads ? 0.64 : 0.54;
+          // Crisp, responsive crosshair centering (76% pull on ADS, 66% hip) strictly along clear sightlines
+          const pullStrength = p.ads ? 0.76 : 0.66;
           p.yaw += dyaw * pullStrength;
           p.pitch += (assistPitch - p.pitch) * pullStrength;
         }
@@ -2969,14 +2438,14 @@ export function stepWorldSimulation(
       const baseSpread =
         (p.ads ? weapon.spreadAds * 0.42 : weapon.spreadHip * 0.44) * spreadAttMult * stanceMult;
       const burstBloom = Math.min(0.0085, Math.max(0, priorBurst - 2) * (p.ads ? 0.00042 : 0.00088));
-      const firstShotPrecision = priorBurst < 3 && weapon.pellets === 1 ? 0.18 : 1.0;
+      const firstShotPrecision = priorBurst < 3 && weapon.pellets === 1 ? 0.06 : 1.0;
       const spread = (baseSpread + burstBloom + movePenalty) * firstShotPrecision;
       let registeredHitThisShot = false;
 
       for (let pellet = 0; pellet < weapon.pellets; pellet++) {
         const seed = state.seq * 1.618 + pellet * 2.718;
-        const jYaw = Math.sin(seed * 17.3) * 0.48 * spread + (priorBurst > 2 ? sprayYaw * 0.22 : 0);
-        const jPitch = Math.cos(seed * 23.7) * 0.48 * spread;
+        const jYaw = Math.sin(seed * 17.3) * 0.42 * spread + (priorBurst > 2 ? sprayYaw * 0.20 : 0);
+        const jPitch = Math.cos(seed * 23.7) * 0.42 * spread;
         const shotYaw = aimYawAtShot + jYaw;
         const shotPitch = aimPitchAtShot + jPitch;
         const dx = -Math.sin(shotYaw) * Math.cos(shotPitch);
@@ -3683,7 +3152,15 @@ export function stepWorldSimulation(
               dirZ: bDirZ,
               intensity: 1.25,
             });
-            events.push({ type: 'player_hit', x: p.x, y: p.y + 1.3, z: p.z, intensity: 1 });
+            events.push({
+              type: 'player_hit',
+              x: p.x,
+              y: p.y + 1.3,
+              z: p.z,
+              dirX: -bDirX,
+              dirZ: -bDirZ,
+              intensity: 1,
+            });
           }
         }
       } else {

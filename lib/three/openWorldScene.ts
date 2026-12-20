@@ -69,10 +69,9 @@ import {
   createProceduralGroundTexture,
   createProceduralRoadTexture,
   createProceduralWindowTexture,
-  createTokyoNeonSignTexture,
   detectSoftwareWebGL,
 } from './proceduralTextures';
-import { createCityFacadeTexture } from './textures';
+import { buildBiomeLandmarks } from './biomeLandmarks';
 import {
   AdaptiveFpsScaler,
   detectIsTouchPhone,
@@ -215,13 +214,17 @@ export class OpenWorldSceneRenderer {
   private terraceSpotLight: THREE.SpotLight | null = null;
   private muzzleFlashLight!: THREE.PointLight;
   private muzzleFlashTimer = 0;
+  private muzzleFlashDuration = 0.06;
+  private muzzleFlashPeak = 28;
   private explosionFlashLight: THREE.PointLight | null = null;
   private explosionFlashTimer = 0;
+  private readonly sparkForwardAxis = new THREE.Vector3(0, 0, 1);
   private interiorLampLight: THREE.PointLight | null = null;
   private vehicleHeadlightSpot: THREE.SpotLight | null = null;
   private interiorBlend = 0;
   private currentMapThemeId: MapThemeId = 'tokyo';
-  private timeOfDay: TimeOfDayMode = 'night';
+  private timeOfDay: TimeOfDayMode = 'day';
+  private lastShowcaseShadowTime = -999;
   private lastEnvKey = '';
   private shadowFrustumHalf = 54;
   private shadowMapRes = 1024;
@@ -237,9 +240,7 @@ export class OpenWorldSceneRenderer {
   private bulletHoleConcreteTex: THREE.CanvasTexture | null;
   private windowWarmTex: THREE.CanvasTexture | null;
   private windowCoolTex: THREE.CanvasTexture | null;
-  private tokyoFacadeCoolTex: THREE.CanvasTexture | null = null;
-  private tokyoFacadeWarmTex: THREE.CanvasTexture | null = null;
-  private tokyoNeonTextures: THREE.CanvasTexture[] = [];
+  private biomeOwnedTextures: THREE.CanvasTexture[] = [];
   private showcaseContactShadows: THREE.Mesh[] = [];
   private bulletHoleGroup = new THREE.Group();
   private worldBulletHoles: THREE.Mesh[] = [];
@@ -420,21 +421,6 @@ export class OpenWorldSceneRenderer {
     this.bulletHoleConcreteTex = createProceduralBulletHoleTexture('concrete');
     this.windowWarmTex = createProceduralWindowTexture(true);
     this.windowCoolTex = createProceduralWindowTexture(false);
-    if (typeof document !== 'undefined') {
-      this.tokyoFacadeCoolTex = createCityFacadeTexture(false);
-      this.tokyoFacadeWarmTex = createCityFacadeTexture(true);
-      this.tokyoFacadeCoolTex.repeat.set(2, 5);
-      this.tokyoFacadeWarmTex.repeat.set(2, 5);
-      const neonSpecs: Array<[string, string, string]> = [
-        ['東京夜', '#ff3b7f', '#1a0a16'],
-        ['ネオン', '#22e3ff', '#071824'],
-        ['鉄の王', '#fbbf24', '#1b1407'],
-        ['新宿街', '#a78bfa', '#130c24'],
-      ];
-      this.tokyoNeonTextures = neonSpecs
-        .map(([lbl, accent, bg]) => createTokyoNeonSignTexture(lbl, accent, bg))
-        .filter((t): t is THREE.CanvasTexture => t !== null);
-    }
 
     this.setupLights();
     this.scene.add(this.worldGroup);
@@ -820,26 +806,29 @@ export class OpenWorldSceneRenderer {
   private setShowcaseStudioMode(enabled: boolean, _timeSec: number) {
     const profile = resolveLightingProfile(this.currentMapThemeId, this.timeOfDay);
     const isNight = this.timeOfDay === 'night';
-    this.terraceFillLight.intensity = enabled ? (isNight ? 26 : 20) : 0;
-    this.terraceFillLight.color.set(isNight ? '#ffdcb3' : '#fff6e8');
+    this.terraceFillLight.intensity = enabled ? (isNight ? 30 : 24) : 0;
+    this.terraceFillLight.color.set(isNight ? '#ffe3bf' : '#fff7eb');
     if (this.terraceCoolFillLight) {
-      this.terraceCoolFillLight.intensity = enabled ? (isNight ? 14 : 12) : 0;
-      this.terraceCoolFillLight.color.set(isNight ? '#8fd0ff' : '#dceeff');
+      this.terraceCoolFillLight.intensity = enabled ? (isNight ? 18 : 14) : 0;
+      this.terraceCoolFillLight.color.set(isNight ? '#82ccff' : '#d6ebff');
     }
     if (this.terraceRimLight) {
-      this.terraceRimLight.intensity = enabled ? (isNight ? 34 : 20) : 0;
-      this.terraceRimLight.color.set(isNight ? '#67e8f9' : '#f8fafc');
+      this.terraceRimLight.intensity = enabled ? (isNight ? 42 : 26) : 0;
+      this.terraceRimLight.color.set(isNight ? '#72f0ff' : '#f8fafc');
     }
-    if (this.terraceSpotLight) this.terraceSpotLight.intensity = enabled ? (isNight ? 16 : 14) : 0;
+    if (this.terraceSpotLight) {
+      this.terraceSpotLight.intensity = enabled ? (isNight ? 21 : 17) : 0;
+      this.terraceSpotLight.color.set(isNight ? '#eef6ff' : '#ffffff');
+    }
     if (this.vehicleHeadlightSpot && enabled) this.vehicleHeadlightSpot.intensity = 0;
     if (enabled) {
       this.interiorBlend = 0;
       if (this.interiorLampLight) this.interiorLampLight.intensity = 0;
-      this.sunLight.intensity = profile.sunIntensity * 1.04;
-      this.fillLight.intensity = profile.fillIntensity * 1.02;
-      this.hemiLight.intensity = profile.hemiIntensity * 1.02;
-      this.ambientLight.intensity = Math.min(0.32, profile.ambientIntensity);
-      this.renderer.toneMappingExposure = Math.max(1.04, profile.exposure - 0.10);
+      this.sunLight.intensity = profile.sunIntensity * 1.08;
+      this.fillLight.intensity = profile.fillIntensity * 1.06;
+      this.hemiLight.intensity = profile.hemiIntensity * 1.04;
+      this.ambientLight.intensity = Math.min(0.30, profile.ambientIntensity);
+      this.renderer.toneMappingExposure = Math.max(1.06, profile.exposure - 0.08);
     } else {
       this.sunLight.intensity = profile.sunIntensity;
       this.fillLight.intensity = profile.fillIntensity;
@@ -1723,6 +1712,8 @@ export class OpenWorldSceneRenderer {
    */
   private rebuildBiomeWorld(mapThemeId: MapThemeId) {
     this.clearGroup(this.biomeGroup);
+    this.biomeOwnedTextures.forEach((t) => t.dispose());
+    this.biomeOwnedTextures = [];
     this.clearGroup(this.bulletHoleGroup);
     this.worldBulletHoles = [];
     this.holoOrbitRings = [];
@@ -2351,556 +2342,16 @@ export class OpenWorldSceneRenderer {
       this.biomeGroup.add(rGroup);
     }
 
-    // 6. DRAMATIC BIOME HORIZON LANDMARKS (Directly visible behind hero in Open-Stage Lobby!)
-    this.buildBiomeLandmarks(mapThemeId);
-  }
-
-  private buildBiomeLandmarks(mapThemeId: MapThemeId) {
-    if (mapThemeId === 'tokyo') {
-      // TOKYO SHINJUKU: Textured steel-and-glass skyscrapers with lit window grids,
-      // glowing vertical neon signboards, aviation beacons, detailed Torii gate & avenue streetlamps
-      const towerMatCool = new THREE.MeshStandardMaterial({
-        color: '#b8c8dc',
-        map: this.tokyoFacadeCoolTex,
-        emissive: new THREE.Color('#8ec5ff'),
-        emissiveMap: this.tokyoFacadeCoolTex,
-        emissiveIntensity: 0.58,
-        roughness: 0.28,
-        metalness: 0.62,
-      });
-      const towerMatWarm = new THREE.MeshStandardMaterial({
-        color: '#cad4df',
-        map: this.tokyoFacadeWarmTex,
-        emissive: new THREE.Color('#ffd39b'),
-        emissiveMap: this.tokyoFacadeWarmTex,
-        emissiveIntensity: 0.62,
-        roughness: 0.30,
-        metalness: 0.58,
-      });
-      const crownAccentA = new THREE.MeshStandardMaterial({
-        color: '#f8fafc',
-        emissive: new THREE.Color('#38bdf8'),
-        emissiveIntensity: 0.9,
-        roughness: 0.25,
-        metalness: 0.45,
-      });
-      const crownAccentB = new THREE.MeshStandardMaterial({
-        color: '#fda4af',
-        emissive: new THREE.Color('#ff3b7f'),
-        emissiveIntensity: 0.95,
-        roughness: 0.25,
-        metalness: 0.45,
-      });
-      const beaconMat = new THREE.MeshStandardMaterial({
-        color: '#ff4d4d',
-        emissive: new THREE.Color('#ef4444'),
-        emissiveIntensity: 2.2,
-        roughness: 0.2,
-      });
-
-      const skyline: Array<[number, number, number, number, number]> = [
-        [-94, -134, 20, 88, 18],
-        [-64, -148, 22, 114, 20],
-        [-30, -162, 24, 146, 22],
-        [4, -172, 26, 158, 22],
-        [40, -160, 22, 130, 20],
-        [74, -146, 22, 108, 18],
-        [108, -130, 18, 84, 18],
-      ];
-
-      skyline.forEach(([x, z, w, h, d], idx) => {
-        const bldg = new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, d),
-          idx % 2 === 0 ? towerMatCool : towerMatWarm,
-        );
-        bldg.position.set(x, h / 2 - 2, z);
-        this.biomeGroup.add(bldg);
-
-        // Tall vertical glowing neon signage blade facing Central Avenue
-        const neonTex =
-          this.tokyoNeonTextures.length > 0
-            ? this.tokyoNeonTextures[idx % this.tokyoNeonTextures.length]
-            : null;
-        const bladeMat = neonTex
-          ? new THREE.MeshStandardMaterial({
-              color: 0xffffff,
-              map: neonTex,
-              emissive: new THREE.Color(0xffffff),
-              emissiveMap: neonTex,
-              emissiveIntensity: 1.35,
-              roughness: 0.22,
-              metalness: 0.15,
-            })
-          : idx % 2 === 0
-            ? crownAccentA
-            : crownAccentB;
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(3.8, h * 0.34, 0.9), bladeMat);
-        blade.position.set(
-          x + (idx % 2 === 0 ? w * 0.56 : -w * 0.56),
-          h * 0.48,
-          z + d * 0.42,
-        );
-        this.biomeGroup.add(blade);
-
-        // Illuminated rooftop crown cornice
-        const rooftopCrown = new THREE.Mesh(
-          new THREE.BoxGeometry(w + 0.9, 1.15, d + 0.9),
-          idx % 2 === 0 ? crownAccentA : crownAccentB,
-        );
-        rooftopCrown.position.set(x, h - 2.1, z);
-        this.biomeGroup.add(rooftopCrown);
-
-        // Spire antenna + red aviation beacon
-        const spireH = 10 + (idx % 3) * 5;
-        const spire = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.18, 0.35, spireH, 6),
-          new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.85, roughness: 0.3 }),
-        );
-        spire.position.set(x, h - 1.5 + spireH * 0.5, z);
-        this.biomeGroup.add(spire);
-
-        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), beaconMat);
-        beacon.position.set(x, h - 1.5 + spireH + 0.3, z);
-        this.biomeGroup.add(beacon);
-      });
-
-      // Signature Vermilion Torii Gate framing Central Avenue (stone bases, dark kasagi cap & central plaque)
-      const toriiMat = new THREE.MeshStandardMaterial({
-        color: '#c81e1e',
-        roughness: 0.36,
-        metalness: 0.14,
-      });
-      const toriiDarkMat = new THREE.MeshStandardMaterial({
-        color: '#1b1d24',
-        roughness: 0.42,
-        metalness: 0.38,
-      });
-      const leftBase = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.0, 1.8, 12), toriiDarkMat);
-      leftBase.position.set(-10.5, 0.9, -36);
-      const rightBase = leftBase.clone();
-      rightBase.position.x = 10.5;
-      const leftP = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 13.5, 12), toriiMat);
-      leftP.position.set(-10.5, 6.75, -36);
-      const rightP = leftP.clone();
-      rightP.position.x = 10.5;
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(27.2, 1.35, 1.9), toriiMat);
-      lintel.position.set(0, 13.0, -36);
-      const kasagi = new THREE.Mesh(new THREE.BoxGeometry(29.2, 0.72, 2.35), toriiDarkMat);
-      kasagi.position.set(0, 13.92, -36);
-      const subBar = new THREE.Mesh(new THREE.BoxGeometry(22.8, 0.85, 1.1), toriiMat);
-      subBar.position.set(0, 10.3, -36);
-      const plaque = new THREE.Mesh(
-        new THREE.BoxGeometry(1.7, 2.4, 0.35),
-        new THREE.MeshStandardMaterial({
-          color: '#1f2937',
-          emissive: new THREE.Color('#f5b027'),
-          emissiveIntensity: 0.28,
-          roughness: 0.32,
-          metalness: 0.65,
-        }),
-      );
-      plaque.position.set(0, 11.7, -35.8);
-      this.biomeGroup.add(leftBase, rightBase, leftP, rightP, lintel, kasagi, subBar, plaque);
-
-      // Modern Tokyo Avenue Streetlamps + hanging izakaya paper lanterns (emissive PBR, zero extra light cost)
-      const poleMat = new THREE.MeshStandardMaterial({ color: '#1e2633', metalness: 0.78, roughness: 0.34 });
-      const lampGlowMat = new THREE.MeshStandardMaterial({
-        color: '#fff4d6',
-        emissive: new THREE.Color('#ffbe6b'),
-        emissiveIntensity: 1.65,
-        roughness: 0.18,
-      });
-      for (const lz of [18, -18, -42, -66]) {
-        for (const side of [-1, 1]) {
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 7.6, 8), poleMat);
-          pole.position.set(side * 9.8, 3.8, lz);
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.14), poleMat);
-          arm.position.set(side * 8.9, 7.55, lz);
-          const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.2, 0.42), lampGlowMat);
-          head.position.set(side * 8.05, 7.42, lz);
-          this.biomeGroup.add(pole, arm, head);
-        }
-      }
-      for (const lz of [-28, -46, -64]) {
-        for (const side of [-1, 1]) {
-          const lantern = new THREE.Mesh(
-            new THREE.SphereGeometry(0.56, 10, 10),
-            new THREE.MeshStandardMaterial({
-              color: '#dc2626',
-              emissive: new THREE.Color('#ef4444'),
-              emissiveIntensity: 0.78,
-              roughness: 0.4,
-            }),
-          );
-          lantern.scale.set(0.85, 1.25, 0.85);
-          lantern.position.set(side * 9.5, 6.4, lz);
-          this.biomeGroup.add(lantern);
-        }
-      }
-    } else if (mapThemeId === 'cyberpunk') {
-      // CYBERPUNK 2099: God-Level PBR Megacity — glowing window-grid skyscrapers, holographic neon billboards,
-      // rain-slicked reflective boulevard, cable-stayed neon sky-bridges & mag-lev traffic
-      const buildCyberWindowTex = (accentA: string, accentB: string): THREE.CanvasTexture | null => {
-        if (typeof document === 'undefined') return null;
-        const c = document.createElement('canvas');
-        c.width = 256;
-        c.height = 512;
-        const ctx = c.getContext('2d');
-        if (!ctx) return null;
-        ctx.fillStyle = '#0c1324';
-        ctx.fillRect(0, 0, 256, 512);
-        for (let y = 10; y < 502; y += 16) {
-          for (let x = 10; x < 246; x += 22) {
-            const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-            const r = hash - Math.floor(hash);
-            if (r > 0.34) {
-              ctx.fillStyle = r > 0.84 ? accentB : r > 0.58 ? accentA : '#a5f3fc';
-              ctx.globalAlpha = 0.45 + (r - 0.34) * 0.85;
-              ctx.fillRect(x, y, 14, 8);
-            }
-          }
-        }
-        ctx.globalAlpha = 1;
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        return tex;
-      };
-
-      const buildNeonBillboardTex = (title: string, sub: string, colA: string, colB: string): THREE.CanvasTexture | null => {
-        if (typeof document === 'undefined') return null;
-        const c = document.createElement('canvas');
-        c.width = 512;
-        c.height = 256;
-        const ctx = c.getContext('2d');
-        if (!ctx) return null;
-        const grad = ctx.createLinearGradient(0, 0, 512, 256);
-        grad.addColorStop(0, '#070b18');
-        grad.addColorStop(0.55, '#111a33');
-        grad.addColorStop(1, '#1c1030');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, 512, 256);
-        ctx.strokeStyle = colA;
-        ctx.lineWidth = 8;
-        ctx.strokeRect(10, 10, 492, 236);
-        ctx.fillStyle = colA;
-        ctx.font = 'bold 62px monospace';
-        ctx.fillText(title, 34, 120);
-        ctx.fillStyle = colB;
-        ctx.font = 'bold 30px monospace';
-        ctx.fillText(sub, 36, 178);
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        for (let y = 0; y < 256; y += 8) ctx.fillRect(0, y, 512, 2);
-        const tex = new THREE.CanvasTexture(c);
-        tex.colorSpace = THREE.SRGBColorSpace;
-        return tex;
-      };
-
-      const winTexCyan = buildCyberWindowTex('#22d3ee', '#f472b6');
-      const winTexGold = buildCyberWindowTex('#38bdf8', '#f59e0b');
-      const arcologyMatA = new THREE.MeshStandardMaterial({
-        color: '#1b2438',
-        map: winTexCyan,
-        emissive: new THREE.Color('#22d3ee'),
-        emissiveMap: winTexCyan,
-        emissiveIntensity: 0.72,
-        roughness: 0.26,
-        metalness: 0.78,
-      });
-      const arcologyMatB = new THREE.MeshStandardMaterial({
-        color: '#20263b',
-        map: winTexGold,
-        emissive: new THREE.Color('#f472b6'),
-        emissiveMap: winTexGold,
-        emissiveIntensity: 0.62,
-        roughness: 0.28,
-        metalness: 0.76,
-      });
-      const darkSteelMat = new THREE.MeshStandardMaterial({
-        color: '#232c42',
-        roughness: 0.3,
-        metalness: 0.84,
-      });
-      const cyanTrim = new THREE.MeshStandardMaterial({
-        color: '#38bdf8',
-        emissive: new THREE.Color('#00e5ff'),
-        emissiveIntensity: 1.5,
-        roughness: 0.2,
-        metalness: 0.55,
-      });
-      const magentaTrim = new THREE.MeshStandardMaterial({
-        color: '#f472b6',
-        emissive: new THREE.Color('#ec4899'),
-        emissiveIntensity: 1.4,
-        roughness: 0.2,
-        metalness: 0.55,
-      });
-      const amberTrim = new THREE.MeshStandardMaterial({
-        color: '#fbbf24',
-        emissive: new THREE.Color('#f59e0b'),
-        emissiveIntensity: 1.1,
-        roughness: 0.24,
-        metalness: 0.6,
-      });
-
-      // Rain-slicked clearcoat central cyber boulevard strip
-      const wetRoadMat = new THREE.MeshPhysicalMaterial({
-        color: '#121826',
-        roughness: 0.14,
-        metalness: 0.35,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.1,
-      });
-      const wetBoulevard = new THREE.Mesh(new THREE.PlaneGeometry(18, 220), wetRoadMat);
-      wetBoulevard.rotation.x = -Math.PI / 2;
-      wetBoulevard.position.set(0, groundHeightAt(0, -10) + 0.04, -10);
-      wetBoulevard.receiveShadow = true;
-      this.biomeGroup.add(wetBoulevard);
-
-      // Stepped Megacity Arcology Towers with glowing spire beacons
-      const arcologies: Array<[number, number, number, number, boolean]> = [
-        [0, -172, 64, 156, true],
-        [-94, -142, 46, 118, false],
-        [94, -142, 46, 118, true],
-        [-48, -160, 32, 134, false],
-        [48, -160, 32, 134, true],
-        [-128, -96, 36, 98, true],
-        [128, -96, 36, 98, false],
-      ];
-      for (const [ax, az, baseW, totalH, useCyan] of arcologies) {
-        const steps = 4;
-        for (let s = 0; s < steps; s++) {
-          const frac = 1 - s * 0.2;
-          const h = totalH / steps;
-          const tier = new THREE.Mesh(
-            new THREE.BoxGeometry(baseW * frac, h, baseW * frac * 0.78),
-            useCyan ? arcologyMatA : arcologyMatB,
-          );
-          tier.position.set(ax, s * h + h / 2 - 2, az);
-          this.biomeGroup.add(tier);
-
-          const archBand = new THREE.Mesh(
-            new THREE.BoxGeometry(baseW * frac + 1.2, 1.0, baseW * frac * 0.78 + 1.2),
-            s % 2 === 0 ? (useCyan ? cyanTrim : magentaTrim) : darkSteelMat,
-          );
-          archBand.position.set(ax, (s + 1) * h - 2.4, az);
-          this.biomeGroup.add(archBand);
-        }
-        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.4, 24, 8), darkSteelMat);
-        spire.position.set(ax, totalH + 9, az);
-        this.biomeGroup.add(spire);
-        const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 8), useCyan ? cyanTrim : magentaTrim);
-        beacon.position.set(ax, totalH + 21, az);
-        this.biomeGroup.add(beacon);
-      }
-
-      // Holographic Megacity Billboards
-      const billboards: Array<[number, number, number, string, string, string, string]> = [
-        [-32, 22, -62, 'NEO-KINETIC', 'SECTOR 09 · ONLINE', '#22d3ee', '#f472b6'],
-        [32, 24, -76, 'HYPER-GRID', 'IRON REGIME 2099', '#f472b6', '#fbbf24'],
-        [0, 34, -124, 'APEX CORE', 'CYBERNETIC ARENA', '#38bdf8', '#e2e8f0'],
-      ];
-      for (const [bx, by, bz, t1, t2, c1, c2] of billboards) {
-        const bTex = buildNeonBillboardTex(t1, t2, c1, c2);
-        const bMat = new THREE.MeshBasicMaterial({
-          map: bTex,
-          transparent: true,
-          opacity: 0.92,
-          side: THREE.DoubleSide,
-        });
-        const screen = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), bMat);
-        screen.position.set(bx, by, bz);
-        this.biomeGroup.add(screen);
-      }
-
-      // Elevated cable-stayed neon sky-bridges
-      for (const bz of [-46, -96]) {
-        const deckY = bz === -46 ? 16.5 : 23.0;
-        const bridge = new THREE.Mesh(new THREE.BoxGeometry(66, 2.4, 6.2), darkSteelMat);
-        bridge.position.set(0, deckY, bz);
-        this.biomeGroup.add(bridge);
-
-        const railTrim = new THREE.Mesh(
-          new THREE.BoxGeometry(66.5, 0.42, 6.5),
-          bz === -46 ? cyanTrim : magentaTrim,
-        );
-        railTrim.position.set(0, deckY + 1.4, bz);
-        this.biomeGroup.add(railTrim);
-
-        for (const px of [-26, 26]) {
-          const pylon = new THREE.Mesh(new THREE.BoxGeometry(3.2, deckY + 10, 5.0), darkSteelMat);
-          pylon.position.set(px, (deckY + 10) * 0.5 - 1, bz);
-          this.biomeGroup.add(pylon);
-        }
-      }
-
-      // Cyber streetlamps lining the wet boulevard
-      for (const lz of [-55, -35, -5, 18]) {
-        for (const lx of [-11.5, 11.5]) {
-          const gy = groundHeightAt(lx, lz);
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 6.4, 8), darkSteelMat);
-          pole.position.set(lx, gy + 3.2, lz);
-          this.biomeGroup.add(pole);
-          const lampBar = new THREE.Mesh(
-            new THREE.BoxGeometry(1.6, 0.18, 0.32),
-            lx < 0 ? cyanTrim : magentaTrim,
-          );
-          lampBar.position.set(lx + (lx < 0 ? 0.7 : -0.7), gy + 6.3, lz);
-          this.biomeGroup.add(lampBar);
-        }
-      }
-
-      // 16 Mag-Lev Sky-Traffic Shuttles
-      for (let t = 0; t < 16; t++) {
-        const dir = t % 2 === 0 ? 1 : -1;
-        const laneY = 28 + (t % 4) * 11;
-        const laneZ = -42 - (t % 6) * 22;
-        const carStreak = new THREE.Mesh(
-          new THREE.BoxGeometry(4.2, 0.55, 1.2),
-          t % 3 === 0 ? cyanTrim : t % 3 === 1 ? magentaTrim : amberTrim,
-        );
-        carStreak.position.set(-165 + ((t * 24) % 330), laneY, laneZ);
-        this.biomeGroup.add(carStreak);
-        this.skyTrafficMeshes.push({ mesh: carStreak, speed: 24 + (t % 4) * 9, baseZ: laneZ, dir });
-      }
-    } else if (mapThemeId === 'jungle') {
-      // DENSE JUNGLE: Ancient Stepped Stone Ziggurat & Mossy Megalith Ruins (zero floating aura orbs or neon crystals!)
-      const stoneMat = new THREE.MeshStandardMaterial({ color: '#6b776e', roughness: 0.84, flatShading: true });
-      const mossTrimMat = new THREE.MeshStandardMaterial({ color: '#456b48', roughness: 0.88 });
-      const tiers = [
-        [46, 8, 46, 4],
-        [34, 8, 34, 12],
-        [22, 8, 22, 20],
-        [12, 7, 12, 27.5],
-      ];
-      for (const [w, h, d, y] of tiers) {
-        const tier = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stoneMat);
-        tier.position.set(0, y, -155);
-        this.biomeGroup.add(tier);
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.65, 0.55, d + 0.65), mossTrimMat);
-        cap.position.set(0, y + h / 2, -155);
-        this.biomeGroup.add(cap);
-      }
-
-      // Grounded mossy carved stone obelisks scattered through the jungle basin
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2;
-        const rad = 22 + (i % 4) * 16;
-        const cx = Math.cos(ang) * rad;
-        const cz = Math.sin(ang) * rad - 18;
-        const cy = groundHeightAt(cx, cz);
-        const monolith = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.45, 0.72, 2.6 + (i % 3) * 0.7, 6),
-          i % 2 === 0 ? stoneMat : mossTrimMat,
-        );
-        monolith.position.set(cx, cy + 1.25, cz);
-        monolith.rotation.y = ang;
-        this.biomeGroup.add(monolith);
-      }
-    } else if (mapThemeId === 'indian') {
-      // INDIAN HERITAGE: Grand Sandstone Palace, Golden Chhatri Domes, Warm Courtyard Lanterns & Diyas!
-      const sandstone = new THREE.MeshStandardMaterial({ color: '#c87f5a', roughness: 0.72 });
-      const goldDome = new THREE.MeshStandardMaterial({ color: '#e5a93c', roughness: 0.26, metalness: 0.85 });
-      const diyaMat = new THREE.MeshBasicMaterial({ color: '#ffbb55' });
-      const palace = new THREE.Mesh(new THREE.BoxGeometry(74, 28, 22), sandstone);
-      palace.position.set(0, 14, -155);
-      this.biomeGroup.add(palace);
-      for (const dx of [-28, 0, 28]) {
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 6.2, 8, 12), sandstone);
-        drum.position.set(dx, 32, -155);
-        const dome = new THREE.Mesh(new THREE.SphereGeometry(6.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), goldDome);
-        dome.position.set(dx, 35.5, -155);
-        this.biomeGroup.add(drum, dome);
-      }
-
-      // Warm courtyard diyas & hanging brass lanterns around heritage plaza
-      for (const [lx, lz] of [[-12, -16], [12, -16], [-14, -44], [14, -44], [-18, 12], [18, 12]]) {
-        const ly = groundHeightAt(lx, lz);
-        const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.35, 8), sandstone);
-        stand.position.set(lx, ly + 0.67, lz);
-        const flame = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), diyaMat);
-        flame.position.set(lx, ly + 1.5, lz);
-        this.biomeGroup.add(stand, flame);
-      }
-      if (!this.isSoftwareGl) {
-        const diyaLightA = new THREE.PointLight('#ffaa3b', 28, 28, 1.4);
-        diyaLightA.position.set(-12, groundHeightAt(-12, -16) + 2.2, -16);
-        const diyaLightB = new THREE.PointLight('#ff9a2e', 28, 28, 1.4);
-        diyaLightB.position.set(12, groundHeightAt(12, -16) + 2.2, -16);
-        this.biomeGroup.add(diyaLightA, diyaLightB);
-        this.flickeringLights.push(
-          { light: diyaLightA, baseIntensity: 28, phase: 0.4, speed: 5.2 },
-          { light: diyaLightB, baseIntensity: 28, phase: 2.1, speed: 4.8 },
-        );
-      }
-    } else {
-      // WORLD WAR CLASSIC (Scrandall): Overcast Dawn, Bunkers, Sandbag Trenches, Smoke Plumes & Flickering Burning Fires!
-      const ridgeMat = new THREE.MeshStandardMaterial({ color: '#4d524e', roughness: 0.92, flatShading: true });
-      const bunkerMat = new THREE.MeshStandardMaterial({ color: '#75736c', roughness: 0.86 });
-      const sandbagMat = new THREE.MeshStandardMaterial({ color: '#8f846c', roughness: 0.95 });
-      const fireCoreMat = new THREE.MeshBasicMaterial({ color: '#ff7b24' });
-      const smokeMat = new THREE.MeshBasicMaterial({
-        color: '#888b86',
-        transparent: true,
-        opacity: 0.24,
-        depthWrite: false,
-      });
-
-      const peaks: Array<[number, number, number, number]> = [
-        [-92, -175, 58, 72],
-        [-12, -195, 74, 96],
-        [82, -172, 62, 82],
-      ];
-      for (const [x, z, r, h] of peaks) {
-        const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), ridgeMat);
-        peak.position.set(x, h * 0.42, z);
-        this.biomeGroup.add(peak);
-      }
-
-      // Ruined Frontline Citadel & Concrete Pillbox Bunkers
-      const citadel = new THREE.Mesh(new THREE.BoxGeometry(44, 22, 18), bunkerMat);
-      citadel.position.set(0, 11, -148);
-      this.biomeGroup.add(citadel);
-
-      const fireCoords: Array<[number, number]> = [[-26, -38], [26, -38], [-34, -82], [34, -82]];
-      fireCoords.forEach(([bx, bz], idx) => {
-        const gy = groundHeightAt(bx, bz);
-        const bunker = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.8, 6.5), bunkerMat);
-        bunker.position.set(bx, gy + 1.9, bz);
-        this.biomeGroup.add(bunker);
-
-        // Sandbag trench berm in front of each bunker
-        const berm = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.95, 11.5, 8), sandbagMat);
-        berm.rotation.z = Math.PI / 2;
-        berm.position.set(bx, gy + 0.55, bz + 4.8);
-        this.biomeGroup.add(berm);
-
-        // Burning battlefield brazier / wreckage fire with flickering PointLight
-        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.95, 8), bunkerMat);
-        barrel.position.set(bx + 5.6, gy + 0.48, bz + 3.2);
-        const ember = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.85, 7), fireCoreMat);
-        ember.position.set(bx + 5.6, gy + 1.18, bz + 3.2);
-        this.biomeGroup.add(barrel, ember);
-
-        if (!this.isSoftwareGl && idx < 2) {
-          const fireLight = new THREE.PointLight('#ff6e1f', 36, 30, 1.45);
-          fireLight.position.set(bx + 5.6, gy + 1.9, bz + 3.2);
-          this.biomeGroup.add(fireLight);
-          this.flickeringLights.push({ light: fireLight, baseIntensity: 36, phase: idx * 2.3, speed: 8.5 });
-        }
-      });
-
-      // Drifting artillery smoke plumes rising over the distant horizon
-      for (let s = 0; s < 6; s++) {
-        const sx = -85 + s * 34;
-        const sz = -115 - (s % 2) * 28;
-        const plume = new THREE.Mesh(new THREE.SphereGeometry(9 + (s % 3) * 3, 10, 8), smokeMat);
-        plume.position.set(sx, 14 + (s % 3) * 6, sz);
-        this.biomeGroup.add(plume);
-        this.smokePlumes.push({ mesh: plume, baseY: 14 + (s % 3) * 6, phase: s * 1.1 });
-      }
-    }
+    // 6. DRAMATIC BIOME HORIZON LANDMARKS (extracted module with leak-free texture ownership)
+    this.biomeOwnedTextures = buildBiomeLandmarks({
+      mapThemeId,
+      biomeGroup: this.biomeGroup,
+      isSoftwareGl: this.isSoftwareGl,
+      isTouchPhone: this.isTouchPhone,
+      skyTrafficMeshes: this.skyTrafficMeshes,
+      smokePlumes: this.smokePlumes,
+      flickeringLights: this.flickeringLights,
+    });
   }
 
   private spawnBloodSplatterPool(x: number, y: number, z: number, scale: number) {
@@ -3009,6 +2460,10 @@ export class OpenWorldSceneRenderer {
           break;
         }
       } else if (ev.type === 'spark_impact') {
+        const isLightDrift = ev.intensity < 0.6;
+        const isLowDevice = this.isTouchPhone || this.isSoftwareGl;
+        const sparkBudget = isLightDrift ? (isLowDevice ? 2 : 4) : isLowDevice ? 8 : 14;
+        const speedSpread = isLightDrift ? 3.2 : isLowDevice ? 6.8 : 8.2;
         let spawned = 0;
         for (const sp of this.sparks) {
           if (sp.active) continue;
@@ -3016,13 +2471,14 @@ export class OpenWorldSceneRenderer {
           sp.x = ev.x;
           sp.y = ev.y;
           sp.z = ev.z;
-          sp.vx = (ev.dirX || 0) * 5.5 + (Math.random() - 0.5) * 6;
-          sp.vy = 2.5 + Math.random() * 4.5;
-          sp.vz = (ev.dirZ || 0) * 5.5 + (Math.random() - 0.5) * 6;
+          const burst = (isLightDrift ? 3.2 : 5.4) + Math.random() * (isLightDrift ? 2.4 : 4.2);
+          sp.vx = (ev.dirX || 0) * burst + (Math.random() - 0.5) * speedSpread;
+          sp.vy = (isLightDrift ? 1.1 : 2.8) + Math.random() * (isLightDrift ? 2.0 : 5.2);
+          sp.vz = (ev.dirZ || 0) * burst + (Math.random() - 0.5) * speedSpread;
           sp.life = 0;
-          sp.maxLife = 0.25 + Math.random() * 0.2;
+          sp.maxLife = isLightDrift ? 0.14 + Math.random() * 0.14 : 0.18 + Math.random() * 0.24;
           spawned++;
-          if (spawned >= 10) break;
+          if (spawned >= sparkBudget) break;
         }
       } else if (ev.type === 'bullet_hole') {
         this.spawnBulletHoleDecal(
@@ -3037,19 +2493,27 @@ export class OpenWorldSceneRenderer {
           ev.vehicleId,
         );
       } else if (ev.type === 'gunshot') {
-        // Pooled short-duration dynamic muzzle-flash PointLight
+        // Pooled short-duration dynamic muzzle-flash PointLight (zero extra lights)
+        const isHeavy = ev.weaponId === 'm24' || ev.weaponId === 'm870';
+        const isSuppressed = ev.weaponId === 'mp5sd';
+        const peak = (isHeavy ? 32 : isSuppressed ? 14 : 28) * Math.min(1.4, ev.intensity);
         this.muzzleFlashLight.position.set(ev.x, ev.y, ev.z);
-        this.muzzleFlashLight.intensity = 24 * Math.min(1.5, ev.intensity);
-        this.muzzleFlashTimer = 0.065;
+        this.muzzleFlashLight.intensity = peak;
+        this.muzzleFlashPeak = peak;
+        this.muzzleFlashDuration = isHeavy ? 0.072 : 0.058;
+        this.muzzleFlashTimer = this.muzzleFlashDuration;
       } else if (ev.type === 'grenade_explode' || ev.type === 'vehicle_crash') {
         // Pooled dynamic explosion / crash flash light
         const targetLight = this.explosionFlashLight || this.muzzleFlashLight;
+        const peak = ev.type === 'grenade_explode' ? 92 : 38;
         targetLight.position.set(ev.x, ev.y + 0.8, ev.z);
         targetLight.color.set(ev.colorHex || '#ff7a29');
-        targetLight.intensity = ev.type === 'grenade_explode' ? 88 : 34;
+        targetLight.intensity = peak;
         if (this.explosionFlashLight) {
           this.explosionFlashTimer = ev.type === 'grenade_explode' ? 0.38 : 0.16;
         } else {
+          this.muzzleFlashPeak = peak;
+          this.muzzleFlashDuration = 0.24;
           this.muzzleFlashTimer = 0.24;
         }
       } else if (ev.type === 'special_pulse') {
@@ -3272,9 +2736,10 @@ export class OpenWorldSceneRenderer {
       }
       this.tmpPos.set(sp.x, sp.y, sp.z);
       this.tmpDir.set(sp.vx, sp.vy, sp.vz).normalize();
-      this.tmpQuat.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.tmpDir);
+      this.tmpQuat.setFromUnitVectors(this.sparkForwardAxis, this.tmpDir);
       const f = 1 - sp.life / sp.maxLife;
-      this.tmpScale.set(f, f, f * 1.6);
+      const streak = this.isTouchPhone || this.isSoftwareGl ? 1.85 : 2.25;
+      this.tmpScale.set(f * 1.08, f * 1.08, f * streak);
       this.tmpMatrix.compose(this.tmpPos, this.tmpQuat, this.tmpScale);
       this.sparkMesh.setMatrixAt(i, this.tmpMatrix);
     }
@@ -3586,14 +3051,16 @@ export class OpenWorldSceneRenderer {
       orb.mesh.position.y = orb.baseY + Math.sin(timeSec * 1.35 + orb.phase) * 0.72;
       orb.mesh.position.x = orb.baseX + Math.cos(timeSec * 0.55 + orb.phase) * 0.55;
     }
-    // Decay pooled dynamic combat lights smoothly
+    // Decay pooled dynamic combat lights smoothly with crisp quadratic falloff
     if (this.muzzleFlashTimer > 0) {
       this.muzzleFlashTimer = Math.max(0, this.muzzleFlashTimer - dt);
-      this.muzzleFlashLight.intensity = (this.muzzleFlashTimer / 0.065) * 24;
+      const frac = this.muzzleFlashTimer / Math.max(0.01, this.muzzleFlashDuration);
+      this.muzzleFlashLight.intensity = frac * frac * this.muzzleFlashPeak;
     }
     if (this.explosionFlashTimer > 0 && this.explosionFlashLight) {
       this.explosionFlashTimer = Math.max(0, this.explosionFlashTimer - dt);
-      this.explosionFlashLight.intensity = (this.explosionFlashTimer / 0.38) * 78;
+      const eFrac = this.explosionFlashTimer / 0.38;
+      this.explosionFlashLight.intensity = Math.min(92, eFrac * eFrac * 92);
     }
   }
 
@@ -3629,7 +3096,10 @@ export class OpenWorldSceneRenderer {
     }
 
     this.setShowcaseStudioMode(true, timeSec);
-    this.updatePlayerShadowFrustum(TERRACE_POS.x, TERRACE_POS.z, timeSec);
+    if (timeSec - this.lastShowcaseShadowTime > 0.35) {
+      this.lastShowcaseShadowTime = timeSec;
+      this.updatePlayerShadowFrustum(TERRACE_POS.x, TERRACE_POS.z, timeSec);
+    }
     this.ensureShowcaseActors(config);
 
     // Dedicated 360° Holographic Inspection Pedestal in Preview Only Universe & for Weapons/Implants/Backpacks
@@ -3666,7 +3136,7 @@ export class OpenWorldSceneRenderer {
     const targetYaw = config.orbitYaw + this.autoSpinAccum;
     const targetPitch = Math.max(-0.34, Math.min(0.62, config.orbitPitch ?? 0.08));
     const targetZoom = Math.max(0.55, Math.min(1.65, config.zoomFactor ?? 1.0));
-    const damp = Math.min(1, dt * 11);
+    const damp = Math.min(1, 1 - Math.exp(-15 * Math.max(0.001, dt)));
     this.smoothOrbitYaw += (targetYaw - this.smoothOrbitYaw) * damp;
     this.smoothOpYaw += ((config.operatorYaw ?? targetYaw) - this.smoothOpYaw) * damp;
     this.smoothPetYaw += ((config.petYaw ?? 0.28) - this.smoothPetYaw) * damp;
@@ -3807,8 +3277,10 @@ export class OpenWorldSceneRenderer {
     const camY = Math.max(TERRACE_POS.y + subjectLift + 0.34, focusY + Math.sin(this.smoothOrbitPitch) * radius);
     const camZ = focusZ + cosP * radius;
 
-    this.camera.fov = 44;
-    this.camera.updateProjectionMatrix();
+    if (Math.abs(this.camera.fov - 44) > 0.01) {
+      this.camera.fov = 44;
+      this.camera.updateProjectionMatrix();
+    }
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(focusX, focusY, focusZ);
 
@@ -4399,15 +3871,16 @@ export class OpenWorldSceneRenderer {
           : { x: desiredX, y: desiredY, z: desiredZ, clipped: false };
       this.tmpCamTarget.set(resolved.x, resolved.y, resolved.z);
       this.camPos.lerp(this.tmpCamTarget, Math.min(1, dt * (resolved.clipped ? 26 : 16)));
-      // Converge camera look-target strictly onto the exact bullet aim ray so center crosshair matches shots!
-      this.camLook.set(p.x + lookDirX * 26, eyeY + lookDirY * 26, p.z + lookDirZ * 26);
+      // Converge camera look-target strictly onto the live aim distance along the exact bullet ray (eliminates TPP shoulder parallax!)
+      const convergeDist = Math.max(7, Math.min(54, p.aimDistance > 0 ? p.aimDistance : 22));
+      this.camLook.set(p.x + lookDirX * convergeDist, eyeY + lookDirY * convergeDist, p.z + lookDirZ * convergeDist);
     }
 
-    // Subtle micro camera shake on gunfire / impacts
+    // Crisp recoil & impact camera punch (kept tight so center crosshair stays steady)
     if (sim.cameraTrauma > 0.01) {
-      const shake = sim.cameraTrauma * sim.cameraTrauma * 0.14;
-      this.camPos.x += Math.sin(sim.elapsedTime * 68) * shake;
-      this.camPos.y += Math.cos(sim.elapsedTime * 74) * shake;
+      const shake = sim.cameraTrauma * sim.cameraTrauma * 0.175;
+      this.camPos.x += (Math.sin(sim.elapsedTime * 74) * 0.72 + Math.cos(sim.elapsedTime * 119) * 0.28) * shake;
+      this.camPos.y += (Math.cos(sim.elapsedTime * 82) * 0.75 + Math.sin(sim.elapsedTime * 131) * 0.25) * shake;
     }
 
     this.camera.fov += (desiredFov - this.camera.fov) * Math.min(1, dt * 14);
@@ -4503,10 +3976,8 @@ export class OpenWorldSceneRenderer {
     this.bulletHoleConcreteTex?.dispose();
     this.windowWarmTex?.dispose();
     this.windowCoolTex?.dispose();
-    this.tokyoFacadeCoolTex?.dispose();
-    this.tokyoFacadeWarmTex?.dispose();
-    this.tokyoNeonTextures.forEach((t) => t.dispose());
-    this.tokyoNeonTextures = [];
+    this.biomeOwnedTextures.forEach((t) => t.dispose());
+    this.biomeOwnedTextures = [];
     this.skyTex?.dispose();
     this.envRT?.dispose();
     this.pmremGenerator?.dispose();

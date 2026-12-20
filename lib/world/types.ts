@@ -31,7 +31,7 @@ export type GameMode = 'solo' | 'coop' | '1v1';
 
 export type MapThemeId = 'tokyo' | 'cyberpunk' | 'jungle' | 'classic' | 'indian';
 
-export type OperatorId = 'kaelen' | 'drax' | 'valkyra' | 'viktor' | 'aether';
+export type OperatorId = 'kaelen' | 'drax' | 'valkyra' | 'viktor' | 'aether' | 'nyx';
 export type OperatorSkinId = 'night_ops' | 'desert_recon' | 'urban_ghost';
 
 export type ImplantId = 'neural_reflex' | 'optical_core' | 'subdermal_weave' | 'exo_spine';
@@ -317,7 +317,7 @@ export const BACKPACK_LIST: BackpackSpec[] = [
   BACKPACKS.none,
 ];
 
-export type VehicleId = 'raptor' | 'interceptor' | 'phantom_bike';
+export type VehicleId = 'raptor' | 'interceptor' | 'phantom_bike' | 'apex_buggy' | 'vanguard_sedan';
 export type VehicleSkinId = 'obsidian' | 'sandstorm' | 'arctic_steel';
 
 export type EmoteId =
@@ -403,7 +403,7 @@ export const DEFAULT_GAME_SETTINGS: GameSettings = {
   gyroAim: false,
   botDifficulty: 'veteran',
   cameraMode: 'tpp',
-  timeOfDay: 'night',
+  timeOfDay: 'day',
 };
 
 export type PetCategory = 'animal' | 'fantasy' | 'none';
@@ -411,15 +411,12 @@ export type PetCategory = 'animal' | 'fantasy' | 'none';
 export type PetId =
   | 'none'
   | 'dragon'
-  | 'unicorn'
   | 'phoenix'
-  | 'cat'
   | 'lion'
-  | 'dog'
-  | 'wolf'
-  | 'fox'
-  | 'rabbit'
-  | 'tiger';
+  | 'kappa'
+  | 'snake'
+  | 'butterfly'
+  | 'eagle';
 
 export interface PetSpec {
   id: PetId;
@@ -437,107 +434,77 @@ export const PETS: Record<PetId, PetSpec> = {
     id: 'dragon',
     category: 'fantasy',
     name: 'Ember Drake',
-    species: 'Baby Dragon',
-    sizeLabel: 'SMALL · 46 CM',
+    species: 'Armored Dragon',
+    sizeLabel: 'MEDIUM · 52 CM',
     accentHex: '#10b981',
     perk: 'Wingbeat Scout',
-    description: 'Compact armored emerald-bronze baby dragon with articulated leather wings, dorsal spines, and spade tail.',
-  },
-  unicorn: {
-    id: 'unicorn',
-    category: 'fantasy',
-    name: 'Celestia Foal',
-    species: 'Small Unicorn',
-    sizeLabel: 'SMALL · 52 CM',
-    accentHex: '#e8c468',
-    perk: 'Swift Trot',
-    description: 'Sleek ivory-silver miniature unicorn foal with a spiraled pearl-gold horn, flowing mane, and dark hooves.',
+    description: 'Armored emerald-bronze dragon with articulated veined leather wings, dorsal crest spines, and spade tail.',
   },
   phoenix: {
     id: 'phoenix',
-    category: 'fantasy',
-    name: 'Solar Chick',
-    species: 'Mini Phoenix',
-    sizeLabel: 'SMALL · 38 CM',
-    accentHex: '#f97316',
-    perk: 'Ember Glide',
-    description: 'Small crimson-gold phoenix fledgling with layered feather crest, flapping wings, and twin tail plumes.',
-  },
-  cat: {
-    id: 'cat',
     category: 'animal',
-    name: 'Shadow Lynx',
-    species: 'Small Cat',
-    sizeLabel: 'SMALL · 36 CM',
-    accentHex: '#94a3b8',
-    perk: 'Silent Prowl',
-    description: 'Agile silver-tabby companion cat with sculpted ears, white paws, brass collar tag, and upright swishing tail.',
+    name: 'Solar Chick',
+    species: 'Feathered Chick',
+    sizeLabel: 'SMALL · 42 CM',
+    accentHex: '#f59e0b',
+    perk: 'Feather Glide',
+    description: 'Realistic downy golden-amber chick sculpted with layered wing feathers, crest tuft, fine beak, and clawed toes.',
   },
   lion: {
     id: 'lion',
     category: 'animal',
-    name: 'Savanna Cub',
-    species: 'Lion Cub',
-    sizeLabel: 'SMALL · 44 CM',
-    accentHex: '#f59e0b',
-    perk: 'Vanguard Heart',
-    description: 'Compact golden-ochre lion cub with a soft layered chestnut ruff, sturdy paws, and dark tufted tail.',
-  },
-  dog: {
-    id: 'dog',
-    category: 'animal',
-    name: 'K9 Shepherd',
-    species: 'Small Dog',
-    sizeLabel: 'SMALL · 44 CM',
+    name: 'Atlas Lion',
+    species: 'Adult Lion',
+    sizeLabel: 'LARGE · 68 CM',
     accentHex: '#d97706',
-    perk: 'Loyal Heel',
-    description: 'Alert black-and-tan tactical pup with pointed ears, brass collar tag, and energetic wagging tail.',
+    perk: 'Apex Roar',
+    description: 'Realistic adult male lion with thick multi-layered dark chestnut mane, muscular shoulders, broad snout, and tufted tail.',
   },
-  wolf: {
-    id: 'wolf',
-    category: 'animal',
-    name: 'Frost Pup',
-    species: 'Wolf Pup',
-    sizeLabel: 'SMALL · 43 CM',
-    accentHex: '#cbd5e1',
-    perk: 'Arctic Tracker',
-    description: 'Small arctic silver-grey wolf pup with pale muzzle markings, tufted ears, and a plush swaying tail.',
+  kappa: {
+    id: 'kappa',
+    category: 'fantasy',
+    name: 'River Kappa',
+    species: 'Japanese River Spirit',
+    sizeLabel: 'MEDIUM · 56 CM',
+    accentHex: '#06b6d4',
+    perk: 'Tide Blessing',
+    description: 'Authentic olive-jade Japanese river kappa featuring a sculpted hexagonal carapace shell, water dish crown, beak, and webbed feet.',
   },
-  fox: {
-    id: 'fox',
+  snake: {
+    id: 'snake',
     category: 'animal',
-    name: 'Red Vixen',
-    species: 'Small Fox',
-    sizeLabel: 'SMALL · 35 CM',
-    accentHex: '#ea580c',
-    perk: 'Nimble Step',
-    description: 'Slender russet-orange woodland fox with dark stockings, white chest ruff, and a fluffy white-tipped brush tail.',
+    name: 'Emerald Viper',
+    species: 'Coiled Serpent',
+    sizeLabel: 'MEDIUM · 62 CM',
+    accentHex: '#22c55e',
+    perk: 'Venom Sense',
+    description: 'Articulated diamond-scaled emerald viper with an undulating segmented spine, triangular head, amber eyes, and flicking forked tongue.',
   },
-  rabbit: {
-    id: 'rabbit',
-    category: 'animal',
-    name: 'Snow Hare',
-    species: 'Small Rabbit',
-    sizeLabel: 'SMALL · 30 CM',
-    accentHex: '#e2e8f0',
-    perk: 'Quick Hop',
-    description: 'Compact warm-ivory companion rabbit with tall expressive ears, pink inner ears, and a soft cotton bobtail.',
+  butterfly: {
+    id: 'butterfly',
+    category: 'fantasy',
+    name: 'Morpho Butterfly',
+    species: 'Iridescent Wings',
+    sizeLabel: 'HOVER · 44 CM',
+    accentHex: '#38bdf8',
+    perk: 'Drift Aura',
+    description: 'Hovering electric-azure morpho butterfly with veined double-lobed translucent wings, slender thorax, and curved antennae.',
   },
-  tiger: {
-    id: 'tiger',
+  eagle: {
+    id: 'eagle',
     category: 'animal',
-    name: 'Bengal Cub',
-    species: 'Tiger Cub',
-    sizeLabel: 'SMALL · 43 CM',
-    accentHex: '#fb923c',
-    perk: 'Stripe Stalker',
-    description: 'Compact golden-amber tiger cub with realistic dark tabby stripes, white cheek tufts, and ringed tail.',
+    name: 'Golden Eagle',
+    species: 'Apex Raptor',
+    sizeLabel: 'SOAR · 64 CM',
+    accentHex: '#eab308',
+    perk: 'Sky Recon',
+    description: 'Soaring adult golden eagle with broad multi-feather primaries, swept bronze-gold mantle, hooked beak, and sharp talons.',
   },
   none: {
     id: 'none',
     category: 'none',
-    name: 'No Companion',
-    species: 'Solo Stance',
+    name: 'Solo Stance',
+    species: 'No Companion',
     sizeLabel: 'OFF',
     accentHex: '#64748b',
     perk: 'Stealth Only',
@@ -547,16 +514,12 @@ export const PETS: Record<PetId, PetSpec> = {
 
 export const PET_LIST: PetSpec[] = [
   PETS.dragon,
-  PETS.unicorn,
-  PETS.phoenix,
-  PETS.cat,
   PETS.lion,
-  PETS.dog,
-  PETS.wolf,
-  PETS.fox,
-  PETS.rabbit,
-  PETS.tiger,
-  PETS.none,
+  PETS.eagle,
+  PETS.phoenix,
+  PETS.snake,
+  PETS.kappa,
+  PETS.butterfly,
 ];
 
 export interface EmoteSpec {
@@ -1188,6 +1151,41 @@ export const OPERATORS: Record<OperatorId, OperatorSpec> = {
       buildScale: 0.98,
     },
   },
+  nyx: {
+    id: 'nyx',
+    callsign: 'NYX-08',
+    firstName: 'Nyx',
+    fullName: 'Nyxia Mercer',
+    archetypeLabel: 'STEALTH RECON OPERATIVE',
+    role: 'Close-Quarters Phantom',
+    origin: 'Seoul, KR',
+    bio: 'Agile female recon specialist draped in an animated split tactical scarf-cape, layered obsidian combat armor, and wind-reactive bobbed hair.',
+    specialMove: {
+      name: 'Mirage Dash',
+      tag: 'SHADOW STEP',
+      description: 'Releases a 14m kinetic smoke burst, boosts movement speed, and shields armor plating.',
+      cooldown: 13,
+      radius: 14,
+      damage: 82,
+      colorHex: '#10b981',
+      armorGrant: 30,
+      speedBoostSec: 5.5,
+    },
+    stats: { armor: 84, mobility: 99, precision: 96, tactics: 95 },
+    visual: {
+      archetype: 'female_striker',
+      skinHex: '#e3bfa2',
+      subsurfaceHex: '#f0b69c',
+      lipHex: '#a85f60',
+      irisHex: '#10b981',
+      hairHex: '#141a24',
+      accentGlowHex: '#10b981',
+      beardStyle: 'clean',
+      heightScale: 0.99,
+      buildScale: 0.91,
+      femaleProportions: true,
+    },
+  },
 };
 
 export const OPERATOR_LIST: OperatorSpec[] = Object.values(OPERATORS);
@@ -1426,6 +1424,30 @@ export const VEHICLES: Record<VehicleId, VehicleSpec> = {
     armor: 240,
     length: 2.35,
     width: 0.88,
+  },
+  apex_buggy: {
+    id: 'apex_buggy',
+    kind: 'car',
+    name: 'Apex Nomad Buggy',
+    category: 'Desert Roll-Cage Buggy',
+    maxSpeed: 42,
+    accel: 29,
+    turnRate: 3.15,
+    armor: 340,
+    length: 4.15,
+    width: 2.15,
+  },
+  vanguard_sedan: {
+    id: 'vanguard_sedan',
+    kind: 'car',
+    name: 'Vanguard M8 Tactical',
+    category: 'Armored Sport Sedan',
+    maxSpeed: 41,
+    accel: 27,
+    turnRate: 2.75,
+    armor: 460,
+    length: 4.85,
+    width: 2.08,
   },
 };
 

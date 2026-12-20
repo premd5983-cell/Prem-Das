@@ -20,8 +20,8 @@ import {
   type WorldEvent,
 } from './types';
 
-test('all 5 unique operators and 5 map themes initialize cleanly', () => {
-  assert.equal(OPERATOR_LIST.length, 5);
+test('all 6 unique operators and 5 map themes initialize cleanly', () => {
+  assert.equal(OPERATOR_LIST.length, 6);
   assert.equal(MAP_THEME_LIST.length, 5);
   for (const op of OPERATOR_LIST) {
     assert.ok(op.specialMove.name.length > 0);
@@ -527,12 +527,12 @@ test('vehicle explosion triggers at 0 HP and steep roll triggers flip auto-recov
   assert.ok(sim.player.shotsFired >= 1, 'expected shotsFired tracking');
 });
 
-test('expanded 10 small realistic companion pets catalog and mid-range precision ballistics', () => {
+test('curated 7 realistic companion pets catalog and mid-range precision ballistics', () => {
   const activePets = PET_LIST.filter((p) => p.id !== 'none');
-  assert.equal(activePets.length, 10, 'expected exactly 10 small companion pets plus none');
-  assert.equal(activePets.filter((p) => p.category === 'animal').length, 7, 'expected 7 realistic animal pets');
+  assert.equal(activePets.length, 7, 'expected exactly 7 curated realistic companion pets');
+  assert.equal(activePets.filter((p) => p.category === 'animal').length, 4, 'expected 4 realistic animal pets');
   assert.equal(activePets.filter((p) => p.category === 'fantasy').length, 3, 'expected 3 fantasy companion pets');
-  for (const id of ['dragon', 'unicorn', 'phoenix', 'cat', 'lion', 'dog', 'wolf', 'fox', 'rabbit', 'tiger'] as const) {
+  for (const id of ['dragon', 'lion', 'eagle', 'phoenix', 'snake', 'kappa', 'butterfly'] as const) {
     assert.ok(PETS[id], `expected pet ${id} in PETS catalog`);
   }
 
@@ -689,6 +689,53 @@ test('central tactical overpass bridge ramps and deck are smoothly walkable with
     sim.player.x > 10,
     `expected player to traverse across bridge span without blocking, ended at x=${sim.player.x}`,
   );
+});
+
+test('high-speed sharp cornering and handbrake trigger controlled car drift without flipping', () => {
+  const sim = createWorldSimState({
+    mode: 'solo',
+    mapThemeId: 'tokyo',
+    operatorId: 'kaelen',
+    operatorSkinId: 'night_ops',
+    weaponId: 'm4a1',
+    weaponSkinId: 'matte_carbon',
+    vehicleId: 'raptor',
+    vehicleSkinId: 'obsidian',
+    skipPlaneDrop: true,
+  });
+
+  const car = sim.vehicles.find((v) => v.specId === 'raptor');
+  assert.ok(car, 'expected raptor vehicle in simulation');
+  sim.player.phase = 'driving';
+  sim.player.inVehicleId = car.id;
+  car.x = 0;
+  car.z = 26;
+  car.y = groundHeightAt(car.x, car.z);
+  car.yaw = 0;
+  car.vx = 0;
+  car.vz = -18;
+  car.speed = 18;
+
+  const driftInp = createEmptyWorldInput();
+  driftInp.forward = 1;
+  driftInp.right = 1;
+  driftInp.handbrake = true;
+
+  let sawDrift = false;
+  let maxRoll = 0;
+  let maxLat = 0;
+  for (let i = 0; i < 40; i++) {
+    stepWorldSimulation(sim, driftInp, 0.025);
+    if (car.drifting) sawDrift = true;
+    maxRoll = Math.max(maxRoll, Math.abs(car.roll));
+    const rx = Math.cos(car.yaw);
+    const rz = -Math.sin(car.yaw);
+    maxLat = Math.max(maxLat, Math.abs(car.vx * rx + car.vz * rz));
+  }
+
+  assert.equal(sawDrift, true, 'expected car to enter controlled drift under handbrake turn');
+  assert.ok(maxRoll < 0.25, `expected stable body roll during drift, got ${maxRoll}`);
+  assert.ok(maxLat <= 16, `expected clamped lateral slide velocity, got ${maxLat}`);
 });
 
 

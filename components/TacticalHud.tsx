@@ -16,9 +16,7 @@ import {
   Map as MapIcon,
   Backpack,
   Smile,
-  X,
   Bike,
-  Cpu,
   Zap,
   Swords,
   Volume2,
@@ -34,29 +32,27 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { computeHealthBarState } from '@/lib/world/deviceAndLoadout';
+import type { DirectionalCue, KillStreakBannerInfo } from '@/lib/world/combatFeedback';
 import {
-  BOOSTER_LIST,
   BOOSTERS,
   CameraPerspective,
-  EMOTE_LIST,
   EmoteId,
-  GRENADE_LIST,
   GRENADES,
   HudLayoutConfig,
-  IMPLANT_LIST,
   ImplantId,
   MAP_THEMES,
   OPERATORS,
   RemotePlayerRenderState,
   TacticalGearLoadout,
   VEHICLES,
-  VISOR_TINT_LIST,
   WEAPON_LIST,
   WEAPONS,
   WeaponAttachments,
   WeaponId,
   WorldSimState,
 } from '@/lib/world/types';
+import { HudCombatOverlays } from './HudCombatOverlays';
+import { HudModals } from './HudModals';
 
 export interface DamagePopup {
   id: number;
@@ -73,6 +69,8 @@ export interface HudSnapshot {
   sharedBotKills: number;
   killFeed: Array<{ id: number; text: string; headshot: boolean }>;
   damagePopups?: DamagePopup[];
+  directionalCues?: DirectionalCue[];
+  killStreakBanner?: KillStreakBannerInfo | null;
   nearDoorPrompt: { label: string; isOpen: boolean } | null;
   nearVehiclePrompt: { name: string } | null;
   nearLootPrompt?: { label: string; rarity: string } | null;
@@ -260,6 +258,8 @@ export function TacticalHud({
     remotePlayers,
     killFeed,
     damagePopups,
+    directionalCues,
+    killStreakBanner,
     nearDoorPrompt,
     nearVehiclePrompt,
     nearLootPrompt,
@@ -488,214 +488,25 @@ export function TacticalHud({
         />
       )}
 
-      {/* Crimson Damage Vignette */}
-      {p.hitFlashTimer > 0 && (
-        <div
-          className="fixed inset-0 z-10 pointer-events-none transition-opacity"
-          style={{
-            opacity: Math.min(0.65, p.hitFlashTimer * 1.8),
-            background: 'radial-gradient(circle, transparent 48%, rgba(220,38,38,0.75) 100%)',
-          }}
-        />
-      )}
-
-      {/* Adrenaline Booster Active Glow Vignette */}
-      {p.boosterActiveTimer > 0 && (
-        <div
-          className="fixed inset-0 z-10 pointer-events-none"
-          style={{
-            background: `radial-gradient(circle, transparent 62%, ${boosterSpec.colorHex}2e 100%)`,
-          }}
-        />
-      )}
-
-      {/* HIGH-FIDELITY OPTICAL SCOPE RETICLE (ADS) */}
-      {isScoped && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                weapon.scopeType === 'sniper' || sim.weaponAttachments.optic === 'sniper_8x'
-                  ? 'radial-gradient(circle, transparent 27%, rgba(4,7,12,0.92) 44%, rgba(2,4,8,0.98) 100%)'
-                  : 'radial-gradient(circle, transparent 36%, rgba(4,7,12,0.52) 72%, rgba(2,4,8,0.76) 100%)',
-            }}
-          />
-
-          <div className="relative flex h-64 w-64 sm:h-80 sm:w-80 items-center justify-center">
-            <div
-              className="absolute inset-0 rounded-full border-2 shadow-[0_0_24px_rgba(0,0,0,0.65)]"
-              style={{ borderColor: `${scopeColor}66` }}
-            />
-            <div className="absolute left-3 right-3 top-1/2 h-[1.5px] -translate-y-1/2" style={{ backgroundColor: `${scopeColor}aa` }} />
-            <div className="absolute top-3 bottom-3 left-1/2 w-[1.5px] -translate-x-1/2" style={{ backgroundColor: `${scopeColor}aa` }} />
-            {[-48, -24, 24, 48].map((offset) => (
-              <React.Fragment key={offset}>
-                <span
-                  className="absolute top-1/2 h-2.5 w-[1.5px] -translate-y-1/2"
-                  style={{ left: `calc(50% + ${offset}px)`, backgroundColor: scopeColor }}
-                />
-                <span
-                  className="absolute left-1/2 h-[1.5px] w-2.5 -translate-x-1/2"
-                  style={{ top: `calc(50% + ${offset}px)`, backgroundColor: scopeColor }}
-                />
-              </React.Fragment>
-            ))}
-            <span
-              className="relative z-10 h-2 w-2 rounded-full shadow-[0_0_10px_currentColor]"
-              style={{ backgroundColor: highContrastScope ? '#22d3ee' : '#f43f5e', color: scopeColor }}
-            />
-            <div
-              className="absolute bottom-5 left-1/2 -translate-x-1/2 rounded-lg border border-white/20 bg-black/65 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-widest uppercase"
-              style={{ color: scopeColor }}
-            >
-              {zoomMult.toFixed(1)}X · {Math.round(p.aimDistance)}M
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* PRECISION DYNAMIC BALLISTIC CROSSHAIR (Hipfire) */}
-      {!isScoped && p.phase === 'ground' && (
-        <div
-          data-testid="precision-crosshair"
-          className="fixed inset-0 z-10 flex items-center justify-center pointer-events-none"
-        >
-          <div className="relative flex items-center justify-center">
-            <span
-              className="absolute h-2.5 w-[2px] rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.95)] transition-all duration-75"
-              style={{ transform: `translateY(-${dynamicGap + 6}px)` }}
-            />
-            <span
-              className="absolute h-2.5 w-[2px] rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.95)] transition-all duration-75"
-              style={{ transform: `translateY(${dynamicGap + 6}px)` }}
-            />
-            <span
-              className="absolute h-[2px] w-2.5 rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.95)] transition-all duration-75"
-              style={{ transform: `translateX(-${dynamicGap + 6}px)` }}
-            />
-            <span
-              className="absolute h-[2px] w-2.5 rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.95)] transition-all duration-75"
-              style={{ transform: `translateX(${dynamicGap + 6}px)` }}
-            />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#fde68a] ring-1 ring-black/80 shadow-[0_0_8px_rgba(245,176,39,0.9)]" />
-          </div>
-        </div>
-      )}
-
-      {/* Crisp 4-Tick Ballistic Hitmarker & Headshot Ring */}
-      {sim.hitMarkerTimer > 0 && (
-        <div
-          data-testid="hitmarker-indicator"
-          className="fixed inset-0 z-10 flex items-center justify-center pointer-events-none"
-        >
-          <div
-            className="relative flex h-11 w-11 items-center justify-center transition-transform duration-75"
-            style={{
-              transform: `scale(${sim.hitMarkerHeadshot ? 1.18 : 1.0})`,
-              opacity: Math.min(1, sim.hitMarkerTimer * 7.5),
-            }}
-          >
-            {sim.hitMarkerHeadshot && (
-              <span className="absolute h-8 w-8 rounded-full border-2 border-rose-400/90 shadow-[0_0_16px_rgba(244,63,94,0.85)]" />
-            )}
-            {[
-              '-translate-x-2.5 -translate-y-2.5 rotate-45',
-              'translate-x-2.5 -translate-y-2.5 -rotate-45',
-              '-translate-x-2.5 translate-y-2.5 -rotate-45',
-              'translate-x-2.5 translate-y-2.5 rotate-45',
-            ].map((posCls) => (
-              <span
-                key={posCls}
-                className={`absolute h-[2.5px] w-3 rounded-full ${posCls} ${
-                  sim.hitMarkerHeadshot
-                    ? 'bg-rose-400 shadow-[0_0_10px_#f43f5e]'
-                    : 'bg-[#fde68a] shadow-[0_0_8px_rgba(253,230,138,0.85)]'
-                }`}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* High-Contrast Floating Damage Numbers */}
-      {showDamageNumbers && damagePopups && damagePopups.length > 0 && (
-        <div className="pointer-events-none fixed inset-0 z-10 flex items-center justify-center">
-          {damagePopups.map((dp) => (
-            <div
-              key={dp.id}
-              style={{ transform: `translate(${dp.offsetX}px, ${dp.offsetY}px)` }}
-              className={`absolute font-display text-xl font-black tracking-wider hud-stroke-sm ${
-                dp.headshot ? 'text-rose-400 scale-115' : 'text-[#fde68a]'
-              }`}
-            >
-              {dp.headshot ? `${dp.amount} HS` : dp.amount}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* HUD LAYOUT CUSTOMIZER TOOLBAR (Drag & Resize + Reset HUD) */}
-      {hudEditMode && (
-        <div
-          data-testid="hud-customizer-bar"
-          className="pointer-events-auto fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-2xl border border-[#fde68a]/70 bg-[#070b14]/92 px-4 py-2.5 shadow-2xl"
-        >
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] text-white">
-            <span className="font-bold text-[#fde68a] uppercase">HUD EDITOR · DRAG CONTROLS</span>
-            <label className="flex items-center gap-1.5">
-              <span>JOY</span>
-              <input
-                type="range"
-                min={0.75}
-                max={1.35}
-                step={0.05}
-                value={hudLayout.joystickScale}
-                onChange={(e) => onHudLayoutChange({ ...hudLayout, joystickScale: Number(e.target.value) })}
-                className="w-16 accent-[#fde68a]"
-              />
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span>BTNS</span>
-              <input
-                type="range"
-                min={0.75}
-                max={1.35}
-                step={0.05}
-                value={hudLayout.combatScale}
-                onChange={(e) => onHudLayoutChange({ ...hudLayout, combatScale: Number(e.target.value) })}
-                className="w-16 accent-[#fde68a]"
-              />
-            </label>
-            <label className="flex items-center gap-1.5">
-              <span>MAP</span>
-              <input
-                type="range"
-                min={0.8}
-                max={1.35}
-                step={0.05}
-                value={hudLayout.minimapScale}
-                onChange={(e) => onHudLayoutChange({ ...hudLayout, minimapScale: Number(e.target.value) })}
-                className="w-14 accent-cyan-400"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={onResetHudLayout}
-              className="rounded-lg border border-rose-400/60 bg-rose-500/20 px-2.5 py-1 font-bold text-rose-200 uppercase cursor-pointer"
-            >
-              RESET HUD
-            </button>
-            <button
-              type="button"
-              onClick={onToggleHudEdit}
-              className="rounded-lg border border-emerald-400/70 bg-emerald-500/25 px-2.5 py-1 font-bold text-emerald-100 uppercase cursor-pointer"
-            >
-              DONE
-            </button>
-          </div>
-        </div>
-      )}
+      <HudCombatOverlays
+        sim={sim}
+        isScoped={isScoped}
+        scopeColor={scopeColor}
+        highContrastScope={highContrastScope}
+        zoomMult={zoomMult}
+        weaponScopeType={weapon.scopeType}
+        dynamicGap={dynamicGap}
+        boosterColorHex={boosterSpec.colorHex}
+        showDamageNumbers={showDamageNumbers}
+        damagePopups={damagePopups}
+        directionalCues={directionalCues}
+        killStreakBanner={killStreakBanner}
+        hudEditMode={hudEditMode}
+        hudLayout={hudLayout}
+        onHudLayoutChange={onHudLayoutChange}
+        onResetHudLayout={onResetHudLayout}
+        onToggleHudEdit={onToggleHudEdit}
+      />
 
       {/* TOP HUD BAR */}
       <div className="relative z-20 flex items-start justify-between gap-2 p-2.5 sm:p-4">
@@ -1110,9 +921,18 @@ export function TacticalHud({
             {killFeed.slice(0, 3).map((kf) => (
               <div
                 key={kf.id}
-                className="rounded-lg border border-white/15 bg-black/70 px-2 py-0.5 font-mono text-[9px] font-bold uppercase text-white"
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 font-mono text-[9px] font-bold uppercase shadow-md ${
+                  kf.headshot
+                    ? 'border-rose-400/65 bg-[#1a090e]/85 text-rose-200'
+                    : 'border-[#fde68a]/40 bg-black/78 text-[#fde68a]'
+                }`}
               >
-                <span className={kf.headshot ? 'text-rose-400' : 'text-[#fde68a]'}>{kf.text}</span>
+                {kf.headshot && (
+                  <span className="rounded bg-rose-500/30 px-1 py-0 text-[7.5px] tracking-wider text-rose-100">
+                    HS
+                  </span>
+                )}
+                <span>{kf.text}</span>
               </div>
             ))}
           </div>
@@ -1676,315 +1496,26 @@ export function TacticalHud({
         </div>
       )}
 
-      {/* MATCH SCOREBOARD OVERLAY ([Tab]) */}
-      {scoreboardOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Match Scoreboard"
-          data-testid="in-game-scoreboard-modal"
-          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
-        >
-          <div className={`${HUD_GLASS} w-full max-w-xl p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
-              <div>
-                <div className="font-mono text-[9px] tracking-[0.2em] uppercase" style={{ color: mapTheme.accentHex }}>
-                  {mapTheme.name} · {sim.mode.toUpperCase()} · {elapsedMins}:{String(elapsedSecs).padStart(2, '0')}
-                </div>
-                <h2 className="font-display text-2xl font-black tracking-wider text-white uppercase">
-                  Tactical Scoreboard
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleScoreboard}
-                className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="overflow-hidden rounded-xl border border-white/12 bg-black/45">
-              <div className="grid grid-cols-5 border-b border-white/10 px-3 py-2 font-mono text-[9px] text-slate-400 uppercase">
-                <span className="col-span-2">OPERATIVE</span>
-                <span className="text-right">KILLS</span>
-                <span className="text-right">HS</span>
-                <span className="text-right">DAMAGE</span>
-              </div>
-              <div className="grid grid-cols-5 items-center bg-[#f5b027]/12 px-3 py-2.5 font-mono text-xs text-white">
-                <div className="col-span-2">
-                  <div className="font-bold uppercase">{playerName} (YOU)</div>
-                  <div className="text-[9px] text-amber-200 uppercase">
-                    {op.firstName} · {weapon.name}
-                  </div>
-                </div>
-                <div className="text-right font-bold">{p.kills}</div>
-                <div className="text-right font-bold text-[#fde68a]">{p.headshots}</div>
-                <div className="text-right font-bold text-cyan-200">{Math.round(p.damageDealt)}</div>
-              </div>
-              {remotePlayers.map((rp) => (
-                <div
-                  key={rp.id}
-                  className="grid grid-cols-5 items-center border-t border-white/10 px-3 py-2 font-mono text-xs text-slate-200"
-                >
-                  <div className="col-span-2">
-                    <div className="font-bold uppercase">{rp.name}</div>
-                    <div className="text-[9px] text-emerald-300 uppercase">{rp.operatorId} · SQUAD</div>
-                  </div>
-                  <div className="text-right">—</div>
-                  <div className="text-right">—</div>
-                  <div className="text-right text-emerald-300">{Math.ceil(rp.hp)} HP</div>
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 font-mono text-[10px]">
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5">
-                <div className="text-slate-400">MISSION STAGE</div>
-                <div className="mt-0.5 font-bold text-white uppercase">{sim.mission.title}</div>
-              </div>
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5">
-                <div className="text-slate-400">HOSTILES ACTIVE</div>
-                <div className="mt-0.5 font-bold text-rose-300">{aliveBots}</div>
-              </div>
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5">
-                <div className="text-slate-400">TACTICAL GEAR</div>
-                <div className="mt-0.5 truncate font-bold text-cyan-200 uppercase">
-                  {grenadeSpec.name.split(' ')[0]} · {boosterSpec.name.split(' ')[0]}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* IN-GAME LOADOUT BAG MODAL ([B] / [I] / BAG Button) */}
-      {bagOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Field Loadout Bag"
-          data-testid="in-game-bag-modal"
-          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-4"
-        >
-          <div className={`${HUD_GLASS} max-h-[86vh] w-full max-w-xl overflow-y-auto p-5 space-y-4`}>
-            <div className="flex items-center justify-between border-b border-white/15 pb-2.5">
-              <div className="flex items-center gap-2">
-                <Backpack className="h-5 w-5 text-[#fde68a]" />
-                <h2 className="font-display text-2xl font-black tracking-wider text-white uppercase">
-                  Tactical Loadout Bag
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleBag}
-                className="rounded-xl border border-white/15 bg-white/10 p-1.5 text-white hover:bg-white/20 cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Active Weapons */}
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] tracking-[0.18em] text-amber-200 uppercase">
-                ACTIVE WEAPON SLOT
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                {WEAPON_LIST.map((w) => (
-                  <button
-                    key={w.id}
-                    type="button"
-                    onClick={() => onSwitchWeapon(w.id)}
-                    className={`rounded-xl border px-2.5 py-2 text-left font-mono text-[10px] uppercase cursor-pointer ${
-                      w.id === p.weaponId
-                        ? 'border-[#fde68a] bg-[#f5b027]/25 text-white font-bold'
-                        : 'border-white/12 bg-black/40 text-slate-300 hover:border-white/30'
-                    }`}
-                  >
-                    <div>{w.name}</div>
-                    <div className="text-[9px] text-slate-400">{w.category}</div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Tactical Gear Live Swap */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="rounded-xl border border-orange-300/25 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-orange-300 uppercase">
-                  {showTouchControls ? 'GRENADE' : 'GRENADE [G]'}
-                </div>
-                {GRENADE_LIST.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => onChangeTacticalGear({ ...sim.tacticalGear, grenadeId: g.id })}
-                    className={`block w-full rounded-lg px-2 py-1 text-left font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.tacticalGear.grenadeId === g.id
-                        ? 'bg-orange-500/25 text-white font-bold'
-                        : 'text-slate-300'
-                    }`}
-                  >
-                    {g.name}
-                  </button>
-                ))}
-              </div>
-              <div className="rounded-xl border border-emerald-300/25 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-emerald-300 uppercase">
-                  {showTouchControls ? 'BOOSTER' : 'BOOSTER [X]'}
-                </div>
-                {BOOSTER_LIST.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => onChangeTacticalGear({ ...sim.tacticalGear, boosterId: b.id })}
-                    className={`block w-full rounded-lg px-2 py-1 text-left font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.tacticalGear.boosterId === b.id
-                        ? 'bg-emerald-500/25 text-white font-bold'
-                        : 'text-slate-300'
-                    }`}
-                  >
-                    {b.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Field Attachments */}
-            <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-cyan-200 uppercase">MUZZLE</div>
-                {(['standard', 'suppressor', 'compensator'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => onChangeAttachments({ ...sim.weaponAttachments, muzzle: m })}
-                    className={`block w-full rounded-lg px-2 py-1 text-left font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.weaponAttachments.muzzle === m ? 'bg-cyan-400/25 text-white font-bold' : 'text-slate-300'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-cyan-200 uppercase">OPTIC</div>
-                {(['iron', 'holo', 'sniper_8x'] as const).map((o) => (
-                  <button
-                    key={o}
-                    type="button"
-                    onClick={() => onChangeAttachments({ ...sim.weaponAttachments, optic: o })}
-                    className={`block w-full rounded-lg px-2 py-1 text-left font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.weaponAttachments.optic === o ? 'bg-cyan-400/25 text-white font-bold' : 'text-slate-300'
-                    }`}
-                  >
-                    {o.replace('_', ' ')}
-                  </button>
-                ))}
-              </div>
-              <div className="rounded-xl border border-white/12 bg-black/40 p-2.5 space-y-1">
-                <div className="font-mono text-[9px] text-cyan-200 uppercase">GRIP</div>
-                {(['standard', 'angled', 'laser'] as const).map((g) => (
-                  <button
-                    key={g}
-                    type="button"
-                    onClick={() => onChangeAttachments({ ...sim.weaponAttachments, grip: g })}
-                    className={`block w-full rounded-lg px-2 py-1 text-left font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.weaponAttachments.grip === g ? 'bg-cyan-400/25 text-white font-bold' : 'text-slate-300'
-                    }`}
-                  >
-                    {g}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Cybernetic Implant & Visor Tint Swap */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-[0.18em] text-cyan-200 uppercase">
-                <Cpu className="h-3.5 w-3.5" />
-                CYBERNETIC IMPLANT &amp; VISOR
-              </div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {IMPLANT_LIST.map((imp) => (
-                  <button
-                    key={imp.id}
-                    type="button"
-                    onClick={() => onChangeImplant(imp.id)}
-                    className={`rounded-xl border px-2.5 py-1.5 text-left font-mono text-[10px] uppercase cursor-pointer ${
-                      sim.implantId === imp.id
-                        ? 'border-cyan-300 bg-cyan-400/25 text-white font-bold'
-                        : 'border-white/12 bg-black/40 text-slate-300'
-                    }`}
-                  >
-                    <div>{imp.name}</div>
-                    <div className="text-[9px] text-cyan-200/80">{imp.bonusLabel}</div>
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {VISOR_TINT_LIST.map((vt) => (
-                  <button
-                    key={vt.id}
-                    type="button"
-                    onClick={() => onChangeTacticalGear({ ...sim.tacticalGear, visorTintId: vt.id })}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[9px] uppercase cursor-pointer ${
-                      sim.visorTintId === vt.id
-                        ? 'border-cyan-300 bg-cyan-400/25 text-white font-bold'
-                        : 'border-white/12 bg-black/40 text-slate-300'
-                    }`}
-                  >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: vt.tintHex }} />
-                    {vt.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* IN-GAME EMOTE WHEEL ([T] / EMOTE Button) */}
-      {emoteWheelOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Emote Wheel"
-          data-testid="in-game-emote-modal"
-          className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4"
-        >
-          <div className={`${HUD_GLASS} w-full max-w-md p-5 space-y-3`}>
-            <div className="flex items-center justify-between border-b border-white/15 pb-2">
-              <span className="font-display text-2xl font-black tracking-wider text-white uppercase">
-                {showTouchControls ? 'Emote Wheel' : 'Emote Wheel [T]'}
-              </span>
-              <button
-                type="button"
-                onClick={onToggleEmoteWheel}
-                className="rounded-lg border border-white/15 bg-white/10 p-1.5 text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {EMOTE_LIST.map((em) => (
-                <button
-                  key={em.id}
-                  type="button"
-                  onClick={() => {
-                    onTriggerEmote(em.id);
-                    onToggleEmoteWheel();
-                  }}
-                  className="rounded-xl border border-white/15 bg-black/45 p-2.5 text-left hover:border-[#fde68a] hover:bg-[#f5b027]/20 cursor-pointer"
-                >
-                  <div className="font-display text-lg font-bold text-white uppercase">{em.name}</div>
-                  <div className="font-mono text-[9px] text-amber-200 uppercase">{em.tag}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <HudModals
+        sim={sim}
+        remotePlayers={remotePlayers}
+        playerName={playerName}
+        showTouchControls={showTouchControls}
+        elapsedMins={elapsedMins}
+        elapsedSecs={elapsedSecs}
+        aliveBots={aliveBots}
+        scoreboardOpen={scoreboardOpen}
+        bagOpen={bagOpen}
+        emoteWheelOpen={emoteWheelOpen}
+        onToggleScoreboard={onToggleScoreboard}
+        onToggleBag={onToggleBag}
+        onToggleEmoteWheel={onToggleEmoteWheel}
+        onSwitchWeapon={onSwitchWeapon}
+        onChangeTacticalGear={onChangeTacticalGear}
+        onChangeAttachments={onChangeAttachments}
+        onChangeImplant={onChangeImplant}
+        onTriggerEmote={onTriggerEmote}
+      />
     </div>
   );
 }

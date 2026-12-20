@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import { Camera, ChevronDown, ChevronUp, Pause, Volume2, VolumeX } from 'lucide-react';
 import { FIGHTERS, MatchState } from '@/lib/combat/types';
-import { CameraPreset } from '@/lib/three/arenaScene';
+import type { CameraPreset } from '@/lib/three/arenaScene';
 
 interface CombatHudProps {
   match: MatchState;

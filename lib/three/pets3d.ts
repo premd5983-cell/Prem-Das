@@ -8,23 +8,17 @@ export interface CompanionPetRig3D {
   dispose: () => void;
 }
 
-/**
- * Generates a subtle procedural organic fur / reptilian scale CanvasTexture (sRGB)
- * so every small companion pet looks tactile and realistic instead of flat plastic.
- */
-function createPetCoatTexture(
-  kind:
-    | 'scales'
-    | 'equine'
-    | 'cat_fur'
-    | 'lion_fur'
-    | 'tiger_fur'
-    | 'wolf_fur'
-    | 'fox_fur'
-    | 'dog_fur'
-    | 'rabbit_fur'
-    | 'phoenix_feather',
-): THREE.CanvasTexture | null {
+type CoatKind =
+  | 'scales'
+  | 'lion_fur'
+  | 'chick_feather'
+  | 'viper_scales'
+  | 'eagle_feather'
+  | 'kappa_shell'
+  | 'kappa_skin'
+  | 'morpho_wing';
+
+function createPetCoatTexture(kind: CoatKind): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 256;
@@ -43,104 +37,153 @@ function createPetCoatTexture(
         ctx.beginPath();
         ctx.arc(cx, cy, 8.2, 0, Math.PI, false);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(218, 165, 76, 0.22)';
+        ctx.strokeStyle = 'rgba(218, 165, 76, 0.24)';
         ctx.lineWidth = 1;
         ctx.stroke();
       }
     }
-  } else if (kind === 'equine') {
-    ctx.fillStyle = '#eceff4';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 650; i++) {
-      const x = (i * 53.7) % 256;
-      const y = (i * 97.1) % 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(215, 224, 236, 0.35)' : 'rgba(255, 255, 255, 0.45)';
-      ctx.fillRect(x, y, 4, 2);
-    }
-  } else if (kind === 'cat_fur') {
-    ctx.fillStyle = '#6c727c';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let s = 0; s < 10; s++) {
-      ctx.fillStyle = 'rgba(42, 46, 54, 0.34)';
-      ctx.fillRect(0, s * 26, 256, 9);
-    }
-    for (let i = 0; i < 1400; i++) {
-      const x = (i * 37.9) % 256;
-      const y = (i * 83.3) % 256;
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(210, 214, 222, 0.22)' : 'rgba(38, 42, 48, 0.22)';
-      ctx.fillRect(x, y, 2, 5);
-    }
-  } else if (kind === 'tiger_fur') {
-    ctx.fillStyle = '#d97a29';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let s = 0; s < 12; s++) {
-      ctx.fillStyle = 'rgba(26, 20, 18, 0.72)';
-      ctx.beginPath();
-      ctx.moveTo(0, s * 22);
-      ctx.lineTo(256, s * 22 + (s % 2 === 0 ? 5 : -5));
-      ctx.lineTo(256, s * 22 + 8);
-      ctx.lineTo(0, s * 22 + 9);
-      ctx.closePath();
-      ctx.fill();
-    }
-    for (let i = 0; i < 1200; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(252, 198, 128, 0.24)' : 'rgba(130, 62, 18, 0.2)';
-      ctx.fillRect((i * 43.1) % 256, (i * 71.3) % 256, 2, 5);
-    }
-  } else if (kind === 'wolf_fur') {
-    ctx.fillStyle = '#7c8691';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(225, 232, 240, 0.30)' : 'rgba(46, 52, 62, 0.26)';
-      ctx.fillRect((i * 39.7) % 256, (i * 67.3) % 256, 2, 6);
-    }
-  } else if (kind === 'fox_fur') {
-    ctx.fillStyle = '#c95a24';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(240, 140, 74, 0.28)' : 'rgba(132, 46, 16, 0.24)';
-      ctx.fillRect((i * 47.3) % 256, (i * 89.1) % 256, 2, 5);
-    }
-  } else if (kind === 'dog_fur') {
-    ctx.fillStyle = '#8b5e36';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = 'rgba(36, 30, 28, 0.42)';
-    ctx.fillRect(0, 0, 256, 108);
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(210, 158, 96, 0.25)' : 'rgba(44, 34, 28, 0.22)';
-      ctx.fillRect((i * 41.9) % 256, (i * 61.7) % 256, 2, 5);
-    }
-  } else if (kind === 'rabbit_fur') {
-    ctx.fillStyle = '#e8e4dc';
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1200; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.42)' : 'rgba(188, 178, 164, 0.25)';
-      ctx.fillRect((i * 51.1) % 256, (i * 77.9) % 256, 3, 4);
-    }
-  } else if (kind === 'phoenix_feather') {
+  } else if (kind === 'lion_fur') {
     const grad = ctx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0, '#c8321c');
-    grad.addColorStop(0.55, '#e86f1c');
-    grad.addColorStop(1, '#f2b830');
+    grad.addColorStop(0, '#c89448');
+    grad.addColorStop(0.5, '#d5a459');
+    grad.addColorStop(1, '#ba843c');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
-    for (let row = 0; row < 16; row++) {
-      for (let col = 0; col < 12; col++) {
-        ctx.strokeStyle = 'rgba(255, 224, 130, 0.32)';
-        ctx.lineWidth = 1.2;
+    for (let i = 0; i < 2400; i++) {
+      const x = (i * 41.3) % 256;
+      const y = (i * 73.9) % 256;
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 210, 148, 0.26)' : 'rgba(116, 72, 28, 0.24)';
+      ctx.fillRect(x, y, 2, 7);
+    }
+  } else if (kind === 'chick_feather') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#f7d768');
+    grad.addColorStop(0.55, '#eab338');
+    grad.addColorStop(1, '#d98a1c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 20; row++) {
+      for (let col = 0; col < 14; col++) {
+        const cx = col * 19 + (row % 2) * 9;
+        const cy = row * 13;
+        ctx.fillStyle = (row + col) % 2 === 0 ? 'rgba(255, 244, 194, 0.34)' : 'rgba(182, 114, 20, 0.22)';
         ctx.beginPath();
-        ctx.arc(col * 22 + (row % 2) * 11, row * 16, 10, 0, Math.PI, false);
+        ctx.ellipse(cx, cy, 8, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(146, 86, 12, 0.20)';
+        ctx.lineWidth = 0.9;
         ctx.stroke();
       }
     }
-  } else {
-    ctx.fillStyle = '#c99754';
+  } else if (kind === 'viper_scales') {
+    ctx.fillStyle = '#184a2d';
     ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      const x = (i * 41.3) % 256;
-      const y = (i * 73.9) % 256;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 192, 128, 0.28)' : 'rgba(148, 102, 44, 0.24)';
-      ctx.fillRect(x, y, 2, 5);
+    for (let row = 0; row < 16; row++) {
+      for (let col = 0; col < 12; col++) {
+        const cx = col * 22 + (row % 2) * 11;
+        const cy = row * 16;
+        ctx.fillStyle = (row + col) % 2 === 0 ? '#247a46' : '#113821';
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 8);
+        ctx.lineTo(cx + 10, cy);
+        ctx.lineTo(cx, cy + 8);
+        ctx.lineTo(cx - 10, cy);
+        ctx.closePath();
+        ctx.fill();
+        if ((row + col) % 4 === 0) {
+          ctx.fillStyle = 'rgba(163, 230, 53, 0.36)';
+          ctx.beginPath();
+          ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(6, 26, 16, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'eagle_feather') {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#5c3c22');
+    grad.addColorStop(0.6, '#412817');
+    grad.addColorStop(1, '#26170d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 18; row++) {
+      for (let col = 0; col < 12; col++) {
+        const cx = col * 22 + (row % 2) * 11;
+        const cy = row * 15;
+        ctx.fillStyle = row < 5 ? 'rgba(218, 174, 86, 0.25)' : 'rgba(122, 82, 46, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 10, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(24, 14, 8, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'kappa_shell') {
+    ctx.fillStyle = '#365432';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const cx = col * 34 + (row % 2) * 17;
+        const cy = row * 30;
+        ctx.fillStyle = (row + col) % 2 === 0 ? '#456b3e' : '#2d4729';
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+          const px = cx + Math.cos(a) * 16;
+          const py = cy + Math.sin(a) * 16;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(18, 32, 16, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'kappa_skin') {
+    const grad = ctx.createRadialGradient(128, 128, 20, 128, 128, 160);
+    grad.addColorStop(0, '#5a9464');
+    grad.addColorStop(1, '#396b47');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(134, 212, 146, 0.16)' : 'rgba(22, 54, 34, 0.22)';
+      ctx.beginPath();
+      ctx.arc((i * 53) % 256, (i * 89) % 256, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Iridescent Morpho Butterfly Wing CanvasTexture
+    const grad = ctx.createLinearGradient(0, 0, 256, 256);
+    grad.addColorStop(0, '#0ea5e9');
+    grad.addColorStop(0.45, '#38bdf8');
+    grad.addColorStop(0.75, '#0284c7');
+    grad.addColorStop(1, '#091124');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    // Dark velvet outer wing border
+    ctx.strokeStyle = '#090d1a';
+    ctx.lineWidth = 34;
+    ctx.strokeRect(0, 0, 256, 256);
+    // Crisp black organic wing veins
+    ctx.strokeStyle = 'rgba(9, 13, 26, 0.72)';
+    ctx.lineWidth = 3.2;
+    for (let i = 0; i < 7; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, 128);
+      ctx.quadraticCurveTo(120, 30 + i * 32, 256, 12 + i * 40);
+      ctx.stroke();
+    }
+    // Luminous pearlescent edge spots
+    ctx.fillStyle = '#e0f2fe';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(238, 42 + i * 42, 4.5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -151,10 +194,6 @@ function createPetCoatTexture(
   return tex;
 }
 
-/**
- * Generates a procedural sRGB dragon wing membrane texture with ember-warm inner glow,
- * leathery dark border shading, and branching organic veins.
- */
 function createDragonWingTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -171,7 +210,6 @@ function createDragonWingTexture(): THREE.CanvasTexture | null {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Branching organic wing veins
   ctx.strokeStyle = 'rgba(24, 10, 12, 0.55)';
   for (let i = 0; i < 6; i++) {
     ctx.lineWidth = 2.6 - i * 0.25;
@@ -189,12 +227,9 @@ function createDragonWingTexture(): THREE.CanvasTexture | null {
     ctx.strokeStyle = 'rgba(24, 10, 12, 0.55)';
   }
 
-  // Fine leather grain speckles
   for (let i = 0; i < 800; i++) {
-    const x = (i * 47.3) % 256;
-    const y = (i * 89.7) % 256;
     ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 180, 110, 0.08)' : 'rgba(12, 6, 8, 0.16)';
-    ctx.fillRect(x, y, 2, 2);
+    ctx.fillRect((i * 47.3) % 256, (i * 89.7) % 256, 2, 2);
   }
 
   const tex = new THREE.CanvasTexture(c);
@@ -203,8 +238,10 @@ function createDragonWingTexture(): THREE.CanvasTexture | null {
 }
 
 /**
- * Builds a realistic, compact, knee-high 3D companion pet (Dragon, Unicorn, Cat, or Lion).
- * Every pet is pivoted at bottom-center (y = 0 at paws/hooves) and sized naturally small (~0.38m–0.56m tall).
+ * Builds our curated 7-pet realistic 3D companion roster:
+ * Dragon (Ember Drake), Lion (Atlas Lion - Adult), Eagle (Golden Eagle),
+ * Phoenix/Chick (Solar Chick - Realistic Feathered), Snake (Emerald Viper),
+ * Kappa (Japanese River Kappa), and Butterfly (Morpho Butterfly).
  */
 export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPetRig3D {
   const root = new THREE.Group();
@@ -236,55 +273,36 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
   let wingRightPivot: THREE.Group | null = null;
   let wingLeftOuterPivot: THREE.Group | null = null;
   let wingRightOuterPivot: THREE.Group | null = null;
+  let forkedTongue: THREE.Group | null = null;
+  const snakeSegments: THREE.Group[] = [];
   const legPivots: THREE.Group[] = [];
 
   const eyeDarkMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: '#12151c',
-      roughness: 0.08,
-      metalness: 0.1,
+      color: '#10141a',
+      roughness: 0.06,
+      metalness: 0.12,
       clearcoat: 1.0,
     }),
   );
   const eyeAmberMat = trackMat(
     new THREE.MeshPhysicalMaterial({
-      color: '#d98a1c',
+      color: '#e59918',
       emissive: new THREE.Color('#7a4408'),
-      emissiveIntensity: 0.35,
-      roughness: 0.1,
-      metalness: 0.15,
+      emissiveIntensity: 0.4,
+      roughness: 0.08,
+      metalness: 0.16,
       clearcoat: 1.0,
     }),
   );
   const collarGoldMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#d4a246',
-      roughness: 0.28,
-      metalness: 0.85,
-    }),
+    new THREE.MeshStandardMaterial({ color: '#d4a246', roughness: 0.28, metalness: 0.85 }),
   );
-  const collarStrapMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#2b323d',
-      roughness: 0.72,
-      metalness: 0.15,
-    }),
-  );
-
-  const catchlightMat = trackMat(
-    new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-    }),
-  );
+  const catchlightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   const socketRimMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#1b1d22',
-      roughness: 0.72,
-      metalness: 0.05,
-    }),
+    new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.72, metalness: 0.05 }),
   );
 
-  // Helper to attach realistic glossy eyes with cornea catchlight dots & depth rim
   const addEyes = (
     parent: THREE.Group,
     x: number,
@@ -306,36 +324,23 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       parent.add(eye);
 
       const glint = new THREE.Mesh(glintGeo, catchlightMat);
-      glint.position.set(s * x + radius * 0.26, y + radius * 0.3, z + radius * 0.84);
+      glint.position.set(s * x + radius * 0.24, y + radius * 0.28, z + radius * 0.84);
       parent.add(glint);
     }
   };
 
   if (petId === 'dragon') {
-    // 1. EMBER DRAKE — Small Realistic Armored Dragon (~0.46m tall)
+    // 1. EMBER DRAKE — Armored Realistic Dragon (Kept per user preference, ~0.52m tall)
     const scaleTex = trackTex(createPetCoatTexture('scales'));
     const wingTex = trackTex(createDragonWingTexture());
     const bodyMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#9ad8c4',
-        map: scaleTex,
-        roughness: 0.36,
-        metalness: 0.28,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#9ad8c4', map: scaleTex, roughness: 0.34, metalness: 0.3 }),
     );
     const bellyMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#d4a668',
-        roughness: 0.56,
-        metalness: 0.16,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#d4a668', roughness: 0.56, metalness: 0.16 }),
     );
     const hornMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#e6dcc5',
-        roughness: 0.32,
-        metalness: 0.16,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#e6dcc5', roughness: 0.32, metalness: 0.16 }),
     );
     const wingMembraneMat = trackMat(
       new THREE.MeshStandardMaterial({
@@ -351,7 +356,6 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       }),
     );
 
-    // Sculpted sinuous torso + armored belly plates
     const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.115, 0.28, 10, 14)), bodyMat);
     torso.rotation.x = Math.PI / 2;
     torso.position.set(0, 0.24, 0);
@@ -362,8 +366,7 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     belly.position.set(0, 0.20, 0.01);
     bodyPivot.add(belly);
 
-    // Dorsal crest ridge spines along back
-    const spineGeo = trackGeo(new THREE.ConeGeometry(0.018, 0.065, 5));
+    const spineGeo = trackGeo(new THREE.ConeGeometry(0.018, 0.068, 5));
     for (let i = 0; i < 6; i++) {
       const sp = new THREE.Mesh(spineGeo, hornMat);
       sp.position.set(0, 0.355 - i * 0.008, 0.13 - i * 0.055);
@@ -371,7 +374,6 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       bodyPivot.add(sp);
     }
 
-    // Arched neck + detailed reptilian head + snout + twin swept horns
     const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.062, 0.14, 8, 10)), bodyMat);
     neck.position.set(0, 0.34, 0.18);
     neck.rotation.x = 0.42;
@@ -380,7 +382,6 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     headPivot.position.set(0, 0.43, 0.24);
     bodyPivot.add(headPivot);
 
-    // Sculpted head + tapered snout, flared nostrils, brow ridges & swept horns
     const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082, 14, 12)), bodyMat);
     skull.scale.set(0.92, 0.84, 1.18);
     headPivot.add(skull);
@@ -398,24 +399,12 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     headPivot.add(lowerJaw);
 
     const browGeo = trackGeo(new THREE.CapsuleGeometry(0.014, 0.048, 4, 8));
-    const nostrilGeo = trackGeo(new THREE.SphereGeometry(0.011, 8, 6));
-    const cheekHornGeo = trackGeo(new THREE.ConeGeometry(0.012, 0.068, 6));
     const hornGeo = trackGeo(new THREE.ConeGeometry(0.019, 0.14, 8));
     for (const s of [-1, 1]) {
       const brow = new THREE.Mesh(browGeo, hornMat);
       brow.position.set(s * 0.046, 0.042, 0.045);
       brow.rotation.set(Math.PI / 2 - 0.18, s * 0.25, 0);
       headPivot.add(brow);
-
-      const nostril = new THREE.Mesh(nostrilGeo, hornMat);
-      nostril.position.set(s * 0.022, 0.012, 0.155);
-      headPivot.add(nostril);
-
-      const cheekHorn = new THREE.Mesh(cheekHornGeo, hornMat);
-      cheekHorn.position.set(s * 0.064, -0.012, -0.024);
-      cheekHorn.rotation.set(-0.98, 0, s * -0.82);
-      headPivot.add(cheekHorn);
-
       const horn = new THREE.Mesh(hornGeo, hornMat);
       horn.position.set(s * 0.048, 0.072, -0.052);
       horn.rotation.set(-0.96, 0, s * -0.28);
@@ -423,22 +412,14 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }
     addEyes(headPivot, 0.054, 0.016, 0.068, 0.018, eyeAmberMat);
 
-    // Subtle brass-gold collar ring hugging base of dragon neck
-    const collarBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.076, 0.010, 6, 18)), collarGoldMat);
+    const collarBand = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.076, 0.01, 6, 18)), collarGoldMat);
     collarBand.rotation.x = Math.PI / 2 - 0.35;
     collarBand.position.set(0, 0.31, 0.16);
     bodyPivot.add(collarBand);
 
-    // 4 Muscular Dragon Legs + Claws
     const legGeo = trackGeo(new THREE.CapsuleGeometry(0.036, 0.13, 6, 8));
     const pawGeo = trackGeo(new THREE.SphereGeometry(0.042, 8, 6));
-    const legCoords: Array<[number, number]> = [
-      [-0.095, 0.12],
-      [0.095, 0.12],
-      [-0.10, -0.13],
-      [0.10, -0.13],
-    ];
-    for (const [lx, lz] of legCoords) {
+    for (const [lx, lz] of [[-0.095, 0.12], [0.095, 0.12], [-0.10, -0.13], [0.10, -0.13]]) {
       const lp = new THREE.Group();
       lp.position.set(lx, 0.19, lz);
       const leg = new THREE.Mesh(legGeo, bodyMat);
@@ -452,7 +433,6 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       legPivots.push(lp);
     }
 
-    // Two-Segment Articulated Dragon Wings (Inner Arm Pivot + Outer Hand/Tip Pivot + Fanned Spars)
     const innerMemShape = new THREE.Shape();
     innerMemShape.moveTo(0, 0);
     innerMemShape.quadraticCurveTo(0.09, 0.09, 0.17, 0.10);
@@ -473,49 +453,29 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     const innerBoneGeo = trackGeo(new THREE.CapsuleGeometry(0.016, 0.17, 6, 8));
     const sparLongGeo = trackGeo(new THREE.CylinderGeometry(0.005, 0.011, 0.26, 6));
     const sparMidGeo = trackGeo(new THREE.CylinderGeometry(0.004, 0.009, 0.21, 6));
-    const clawSpurGeo = trackGeo(new THREE.ConeGeometry(0.012, 0.052, 6));
 
     for (const s of [-1, 1]) {
       const wpInner = new THREE.Group();
       wpInner.position.set(s * 0.088, 0.30, 0.04);
-
       const humerus = new THREE.Mesh(innerBoneGeo, bodyMat);
       humerus.rotation.z = s * -1.08;
       humerus.position.set(s * 0.09, 0.05, 0);
       wpInner.add(humerus);
-
       const innerMem = new THREE.Mesh(innerMemGeo, wingMembraneMat);
       innerMem.scale.x = s;
       innerMem.rotation.x = -0.18;
       wpInner.add(innerMem);
 
-      // Outer wing joint at elbow/wrist
       const wpOuter = new THREE.Group();
       wpOuter.position.set(s * 0.17, 0.0, 0.0);
-
-      // Clawed thumb spur at wing apex
-      const spur = new THREE.Mesh(clawSpurGeo, hornMat);
-      spur.position.set(s * 0.01, 0.125, 0.015);
-      spur.rotation.z = s * -0.35;
-      wpOuter.add(spur);
-
-      // 3 fanned wing-finger bone spars
       const spar1 = new THREE.Mesh(sparLongGeo, bodyMat);
       spar1.position.set(s * 0.14, 0.075, 0);
       spar1.rotation.z = s * -1.78;
       wpOuter.add(spar1);
-
       const spar2 = new THREE.Mesh(sparMidGeo, bodyMat);
       spar2.position.set(s * 0.09, 0.0, -0.005);
       spar2.rotation.z = s * -2.28;
       wpOuter.add(spar2);
-
-      const spar3 = new THREE.Mesh(sparMidGeo, bodyMat);
-      spar3.scale.set(0.85, 0.82, 0.85);
-      spar3.position.set(s * 0.04, -0.02, -0.008);
-      spar3.rotation.z = s * -2.72;
-      wpOuter.add(spar3);
-
       const outerMem = new THREE.Mesh(outerMemGeo, wingMembraneMat);
       outerMem.scale.x = s;
       outerMem.rotation.x = -0.14;
@@ -532,435 +492,637 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       }
     }
 
-    // Long Tapered Dragon Tail + Spade Tip
     tailPivot.position.set(0, 0.22, -0.20);
     bodyPivot.add(tailPivot);
     const tailSeg1 = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.065, 0.42, 9)), bodyMat);
     tailSeg1.rotation.x = -Math.PI / 2 - 0.18;
     tailSeg1.position.set(0, -0.02, -0.20);
     tailPivot.add(tailSeg1);
-
     const spade = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.048, 0)), hornMat);
     spade.scale.set(1.15, 0.35, 1.65);
     spade.position.set(0, -0.05, -0.42);
     tailPivot.add(spade);
-  } else if (petId === 'unicorn') {
-    // 2. CELESTIA FOAL — Small Realistic Miniature Unicorn (~0.54m tall)
-    const coatTex = trackTex(createPetCoatTexture('equine'));
-    const coatMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#f2f5f9',
-        map: coatTex,
-        roughness: 0.56,
-        metalness: 0.06,
-      }),
-    );
-    const maneMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#d8e3f2',
-        roughness: 0.62,
-        metalness: 0.14,
-      }),
-    );
-    const hornMat = trackMat(
-      new THREE.MeshPhysicalMaterial({
-        color: '#e8c468',
-        roughness: 0.22,
-        metalness: 0.72,
-        clearcoat: 0.9,
-      }),
-    );
-    const hoofMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#323844',
-        roughness: 0.32,
-        metalness: 0.22,
-      }),
-    );
-
-    // Sculpted compact equine barrel torso
-    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.115, 0.27, 10, 16)), coatMat);
-    torso.rotation.x = Math.PI / 2;
-    torso.position.set(0, 0.31, 0);
-    bodyPivot.add(torso);
-
-    // Graceful arched equine neck
-    const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.064, 0.17, 8, 12)), coatMat);
-    neck.position.set(0, 0.43, 0.16);
-    neck.rotation.x = 0.45;
-    bodyPivot.add(neck);
-
-    // Flowing sculpted crest mane
-    for (let i = 0; i < 5; i++) {
-      const lock = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.028, 0.075, 6, 8)), maneMat);
-      lock.position.set(0, 0.50 - i * 0.032, 0.15 - i * 0.028);
-      lock.rotation.x = -0.35;
-      bodyPivot.add(lock);
-    }
-
-    // Refined equine head + muzzle + ears + spiraled pearl-gold alicorn horn
-    headPivot.position.set(0, 0.52, 0.23);
-    bodyPivot.add(headPivot);
-
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.078, 12, 10)), coatMat);
-    skull.scale.set(0.86, 0.95, 1.12);
-    headPivot.add(skull);
-
-    const muzzle = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.042, 0.056, 0.135, 10)), coatMat);
-    muzzle.rotation.x = Math.PI / 2 + 0.28;
-    muzzle.position.set(0, -0.038, 0.095);
-    headPivot.add(muzzle);
-
-    const earGeo = trackGeo(new THREE.ConeGeometry(0.022, 0.072, 6));
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, coatMat);
-      ear.position.set(s * 0.042, 0.088, -0.018);
-      ear.rotation.z = s * -0.18;
-      headPivot.add(ear);
-    }
-
-    // Realistic tapered gold-pearl Unicorn Horn
-    const alicorn = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.019, 0.155, 10)), hornMat);
-    alicorn.position.set(0, 0.095, 0.068);
-    alicorn.rotation.x = 0.62;
-    headPivot.add(alicorn);
-    addEyes(headPivot, 0.052, 0.01, 0.058, 0.016, eyeDarkMat);
-
-    // 4 Slender Equine Legs + Dark Glossy Hooves
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.028, 0.022, 0.24, 8));
-    const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.029, 0.045, 8));
-    const legCoords: Array<[number, number]> = [
-      [-0.078, 0.12],
-      [0.078, 0.12],
-      [-0.082, -0.13],
-      [0.082, -0.13],
-    ];
-    for (const [lx, lz] of legCoords) {
-      const lp = new THREE.Group();
-      lp.position.set(lx, 0.26, lz);
-      const leg = new THREE.Mesh(legGeo, coatMat);
-      leg.position.y = -0.11;
-      lp.add(leg);
-      const hoof = new THREE.Mesh(hoofGeo, hoofMat);
-      hoof.position.y = -0.238;
-      lp.add(hoof);
-      bodyPivot.add(lp);
-      legPivots.push(lp);
-    }
-
-    // Flowing Equine Tail
-    tailPivot.position.set(0, 0.31, -0.19);
-    bodyPivot.add(tailPivot);
-    const tailUpper = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.036, 0.19, 6, 10)), maneMat);
-    tailUpper.position.set(0, -0.09, -0.05);
-    tailUpper.rotation.x = 0.42;
-    tailPivot.add(tailUpper);
-  } else if (petId === 'cat') {
-    // 3. SHADOW LYNX — Small Realistic Sleek Cat (~0.36m tall)
-    const furTex = trackTex(createPetCoatTexture('cat_fur'));
-    const furMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#88909c',
-        map: furTex,
-        roughness: 0.78,
-        metalness: 0.04,
-      }),
-    );
-    const chestWhiteMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#dfe3ea',
-        roughness: 0.82,
-        metalness: 0.02,
-      }),
-    );
-    const innerEarMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#c99aa2',
-        roughness: 0.75,
-        metalness: 0.02,
-      }),
-    );
-
-    // Compact sleek feline body
-    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.088, 0.22, 10, 14)), furMat);
-    torso.rotation.x = Math.PI / 2;
-    torso.position.set(0, 0.19, 0);
-    bodyPivot.add(torso);
-
-    const chestBib = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.072, 10, 8)), chestWhiteMat);
-    chestBib.position.set(0, 0.19, 0.11);
-    bodyPivot.add(chestBib);
-
-    // Tactical brass collar + tag
-    const collar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.068, 0.012, 8, 16)), collarStrapMat);
-    collar.rotation.x = Math.PI / 2 - 0.35;
-    collar.position.set(0, 0.255, 0.125);
-    bodyPivot.add(collar);
-
-    const tag = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.008, 10)), collarGoldMat);
-    tag.rotation.x = Math.PI / 2;
-    tag.position.set(0, 0.23, 0.19);
-    bodyPivot.add(tag);
-
-    // Expressive feline head + pointed ears + muzzle + dark nose
-    headPivot.position.set(0, 0.30, 0.16);
-    bodyPivot.add(headPivot);
-
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.084, 12, 10)), furMat);
-    skull.scale.set(1.06, 0.94, 0.98);
-    headPivot.add(skull);
-
-    const muzzle = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.042, 10, 8)), chestWhiteMat);
-    muzzle.scale.set(1.15, 0.8, 0.9);
-    muzzle.position.set(0, -0.02, 0.068);
-    headPivot.add(muzzle);
-
-    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.013, 8, 6)), innerEarMat);
-    nose.position.set(0, -0.008, 0.104);
-    headPivot.add(nose);
-
-    const earGeo = trackGeo(new THREE.ConeGeometry(0.032, 0.078, 4));
-    const innerGeo = trackGeo(new THREE.ConeGeometry(0.018, 0.052, 4));
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, furMat);
-      ear.position.set(s * 0.054, 0.084, 0.0);
-      ear.rotation.z = s * -0.22;
-      headPivot.add(ear);
-      const inner = new THREE.Mesh(innerGeo, innerEarMat);
-      inner.position.set(s * 0.054, 0.080, 0.012);
-      inner.rotation.z = s * -0.22;
-      headPivot.add(inner);
-    }
-    addEyes(headPivot, 0.036, 0.014, 0.072, 0.016, eyeAmberMat);
-
-    // 4 Agile Cat Legs + White Paws
-    const legGeo = trackGeo(new THREE.CapsuleGeometry(0.024, 0.11, 6, 8));
-    const pawGeo = trackGeo(new THREE.SphereGeometry(0.027, 8, 6));
-    const legCoords: Array<[number, number]> = [
-      [-0.058, 0.095],
-      [0.058, 0.095],
-      [-0.062, -0.105],
-      [0.062, -0.105],
-    ];
-    for (const [lx, lz] of legCoords) {
-      const lp = new THREE.Group();
-      lp.position.set(lx, 0.155, lz);
-      const leg = new THREE.Mesh(legGeo, furMat);
-      leg.position.y = -0.068;
-      lp.add(leg);
-      const paw = new THREE.Mesh(pawGeo, chestWhiteMat);
-      paw.scale.set(1.0, 0.65, 1.25);
-      paw.position.set(0, -0.138, 0.012);
-      lp.add(paw);
-      bodyPivot.add(lp);
-      legPivots.push(lp);
-    }
-
-    // Graceful Curved Upright Cat Tail
-    tailPivot.position.set(0, 0.21, -0.16);
-    bodyPivot.add(tailPivot);
-    const tailBase = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.020, 0.22, 6, 8)), furMat);
-    tailBase.position.set(0, 0.10, -0.07);
-    tailBase.rotation.x = -0.55;
-    tailPivot.add(tailBase);
-    const tailTip = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.017, 0.11, 6, 8)), chestWhiteMat);
-    tailTip.position.set(0, 0.21, -0.12);
-    tailTip.rotation.x = 0.22;
-    tailPivot.add(tailTip);
+    root.scale.setScalar(1.14);
   } else if (petId === 'lion') {
-    // 4. SAVANNA CUB — Small Realistic Lion Cub (~0.44m tall)
+    // 2. ATLAS LION — Realistic Heroic ADULT Male Lion (~0.68m tall, muscular build & thick sculpted mane!)
     const lionTex = trackTex(createPetCoatTexture('lion_fur'));
     const coatMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#d4a35c',
-        map: lionTex,
-        roughness: 0.76,
-        metalness: 0.04,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#d8a65a', map: lionTex, roughness: 0.72, metalness: 0.04 }),
     );
-    const maneMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#7a4b24',
-        roughness: 0.86,
-        metalness: 0.03,
-      }),
+    const maneDarkMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#452814', roughness: 0.90, metalness: 0.03 }),
+    );
+    const maneMidMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#6b3f1e', roughness: 0.86, metalness: 0.03 }),
     );
     const muzzleMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#ecd3a4',
-        roughness: 0.78,
-        metalness: 0.02,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#eedab0', roughness: 0.78, metalness: 0.02 }),
     );
     const noseMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#2d221c',
-        roughness: 0.42,
-        metalness: 0.08,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#1d1614', roughness: 0.38, metalness: 0.12 }),
     );
 
-    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.112, 0.26, 10, 14)), coatMat);
-    torso.rotation.x = Math.PI / 2;
-    torso.position.set(0, 0.24, 0);
-    bodyPivot.add(torso);
+    // Muscular wide feline barrel chest & tapered athletic waist/hindquarters
+    const ribcage = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.145, 0.24, 12, 16)), coatMat);
+    ribcage.rotation.x = Math.PI / 2;
+    ribcage.position.set(0, 0.39, 0.10);
+    bodyPivot.add(ribcage);
 
-    headPivot.position.set(0, 0.34, 0.19);
+    const waist = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.118, 0.24, 10, 14)), coatMat);
+    waist.rotation.x = Math.PI / 2;
+    waist.position.set(0, 0.37, -0.14);
+    bodyPivot.add(waist);
+
+    // Sculpted Shoulder Blades
+    const shGeo = trackGeo(new THREE.SphereGeometry(0.095, 12, 10));
+    for (const s of [-1, 1]) {
+      const sh = new THREE.Mesh(shGeo, coatMat);
+      sh.scale.set(0.82, 1.18, 1.05);
+      sh.position.set(s * 0.105, 0.42, 0.18);
+      bodyPivot.add(sh);
+    }
+
+    // Thick layered shoulder cape mane
+    const capeGeo = trackGeo(new THREE.ConeGeometry(0.155, 0.28, 10));
+    const capeMane = new THREE.Mesh(capeGeo, maneDarkMat);
+    capeMane.rotation.x = -Math.PI * 0.56;
+    capeMane.position.set(0, 0.45, 0.12);
+    bodyPivot.add(capeMane);
+
+    headPivot.position.set(0, 0.49, 0.29);
     bodyPivot.add(headPivot);
 
-    const maneLockGeo = trackGeo(new THREE.SphereGeometry(0.056, 8, 8));
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const lock = new THREE.Mesh(maneLockGeo, maneMat);
-      lock.scale.set(0.95, 1.15, 1.15);
-      lock.position.set(Math.cos(a) * 0.086, Math.sin(a) * 0.084 - 0.005, -0.018);
+    // Dense 3-ring realistic adult lion mane (inner chestnut crown, outer espresso ruff, deep chest bib)
+    const lockGeo = trackGeo(new THREE.ConeGeometry(0.062, 0.16, 7));
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const lock = new THREE.Mesh(lockGeo, i % 2 === 0 ? maneDarkMat : maneMidMat);
+      lock.position.set(Math.cos(a) * 0.112, Math.sin(a) * 0.114 - 0.01, -0.025);
+      lock.rotation.z = a - Math.PI / 2;
+      lock.rotation.x = -0.32;
       headPivot.add(lock);
     }
-    const chestMane = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.095, 10, 8)), maneMat);
-    chestMane.scale.set(1.05, 1.0, 0.9);
-    chestMane.position.set(0, -0.065, -0.028);
-    headPivot.add(chestMane);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const innerLock = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.062, 8, 8)), maneMidMat);
+      innerLock.scale.set(0.95, 1.25, 1.15);
+      innerLock.position.set(Math.cos(a) * 0.092, Math.sin(a) * 0.094, 0.018);
+      headPivot.add(innerLock);
+    }
+    const chestBib = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.125, 0.26, 10)), maneDarkMat);
+    chestBib.rotation.x = Math.PI + 0.14;
+    chestBib.position.set(0, -0.14, -0.01);
+    headPivot.add(chestBib);
 
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.086, 12, 10)), coatMat);
-    skull.scale.set(1.02, 0.96, 1.06);
-    skull.position.set(0, 0, 0.028);
+    // Broad regal feline cranium, defined brow, heavy muzzle & black lion nose
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.098, 14, 12)), coatMat);
+    skull.scale.set(1.06, 0.94, 1.12);
+    skull.position.set(0, 0.01, 0.045);
     headPivot.add(skull);
 
-    const snout = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.082, 0.064, 0.082)), muzzleMat);
-    snout.position.set(0, -0.022, 0.098);
+    const snout = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.092, 0.072, 0.118)), muzzleMat);
+    snout.position.set(0, -0.024, 0.132);
     headPivot.add(snout);
 
-    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.020, 8, 6)), noseMat);
-    nose.scale.set(1.25, 0.78, 0.85);
-    nose.position.set(0, -0.002, 0.138);
+    const lowerChin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.068, 0.032, 0.088)), coatMat);
+    lowerChin.position.set(0, -0.066, 0.124);
+    headPivot.add(lowerChin);
+
+    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.026, 10, 8)), noseMat);
+    nose.scale.set(1.32, 0.72, 0.85);
+    nose.position.set(0, 0.0, 0.188);
     headPivot.add(nose);
 
-    const earGeo = trackGeo(new THREE.SphereGeometry(0.028, 8, 6));
+    // Dark-backed rounded adult ears tucked into mane
+    const earGeo = trackGeo(new THREE.SphereGeometry(0.032, 10, 8));
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, coatMat);
+      const ear = new THREE.Mesh(earGeo, maneDarkMat);
       ear.scale.set(1.0, 1.0, 0.55);
-      ear.position.set(s * 0.068, 0.075, 0.012);
+      ear.position.set(s * 0.078, 0.098, 0.018);
       headPivot.add(ear);
     }
-    addEyes(headPivot, 0.042, 0.018, 0.104, 0.016, eyeAmberMat);
+    addEyes(headPivot, 0.046, 0.024, 0.126, 0.017, eyeAmberMat);
 
-    const legGeo = trackGeo(new THREE.CapsuleGeometry(0.036, 0.135, 6, 8));
-    const pawGeo = trackGeo(new THREE.SphereGeometry(0.040, 8, 6));
-    const legCoords: Array<[number, number]> = [
-      [-0.082, 0.115],
-      [0.082, 0.115],
-      [-0.086, -0.125],
-      [0.086, -0.125],
-    ];
-    for (const [lx, lz] of legCoords) {
+    // 4 Powerful Adult Legs (upper muscular thigh/humerus + forearm + large padded paws)
+    const upperLegGeo = trackGeo(new THREE.CapsuleGeometry(0.048, 0.16, 8, 10));
+    const lowerLegGeo = trackGeo(new THREE.CapsuleGeometry(0.036, 0.17, 8, 10));
+    const pawGeo = trackGeo(new THREE.SphereGeometry(0.052, 10, 8));
+    for (const [lx, lz] of [[-0.105, 0.19], [0.105, 0.19], [-0.11, -0.22], [0.11, -0.22]]) {
       const lp = new THREE.Group();
-      lp.position.set(lx, 0.195, lz);
-      const leg = new THREE.Mesh(legGeo, coatMat);
-      leg.position.y = -0.085;
-      lp.add(leg);
+      lp.position.set(lx, 0.34, lz);
+      const upper = new THREE.Mesh(upperLegGeo, coatMat);
+      upper.position.y = -0.09;
+      lp.add(upper);
+      const lower = new THREE.Mesh(lowerLegGeo, coatMat);
+      lower.position.y = -0.22;
+      lp.add(lower);
       const paw = new THREE.Mesh(pawGeo, muzzleMat);
-      paw.scale.set(1.0, 0.62, 1.25);
-      paw.position.set(0, -0.17, 0.015);
+      paw.scale.set(1.06, 0.58, 1.32);
+      paw.position.set(0, -0.315, 0.022);
       lp.add(paw);
       bodyPivot.add(lp);
       legPivots.push(lp);
     }
 
-    tailPivot.position.set(0, 0.23, -0.19);
+    // Long powerful tail + dark espresso tuft
+    tailPivot.position.set(0, 0.38, -0.29);
     bodyPivot.add(tailPivot);
-    const tailShaft = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.016, 0.25, 6, 8)), coatMat);
-    tailShaft.position.set(0, -0.04, -0.12);
-    tailShaft.rotation.x = Math.PI / 2 - 0.35;
+    const tailShaft = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.021, 0.38, 6, 10)), coatMat);
+    tailShaft.position.set(0, -0.06, -0.18);
+    tailShaft.rotation.x = Math.PI / 2 - 0.36;
     tailPivot.add(tailShaft);
-
-    const tuft = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.036, 0.085, 8)), maneMat);
-    tuft.rotation.x = -Math.PI / 2 - 0.35;
-    tuft.position.set(0, -0.08, -0.26);
+    const tuft = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.048, 0.125, 9)), maneDarkMat);
+    tuft.rotation.x = -Math.PI / 2 - 0.36;
+    tuft.position.set(0, -0.12, -0.39);
     tailPivot.add(tuft);
+    root.scale.setScalar(1.04);
   } else if (petId === 'phoenix') {
-    // 5. SOLAR CHICK — Small Realistic Mini Phoenix (~0.38m tall)
-    const featherTex = trackTex(createPetCoatTexture('phoenix_feather'));
+    // 3. SOLAR CHICK — Redesigned Realistic Feathered Chick (~0.42m tall with layered wing feathers!)
+    const featherTex = trackTex(createPetCoatTexture('chick_feather'));
     const bodyMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#dc4520',
-        map: featherTex,
-        roughness: 0.48,
-        metalness: 0.14,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#f6d26a', map: featherTex, roughness: 0.78, metalness: 0.04 }),
     );
-    const goldPlumeMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#f2b830',
-        roughness: 0.36,
-        metalness: 0.28,
-      }),
+    const breastMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#fbe9a2', roughness: 0.84, metalness: 0.02 }),
+    );
+    const wingTipMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#c47420', roughness: 0.68, metalness: 0.06 }),
+    );
+    const combMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#dc452c', roughness: 0.56, metalness: 0.06 }),
     );
     const beakMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#e6b85c',
-        roughness: 0.34,
-        metalness: 0.18,
-      }),
+      new THREE.MeshStandardMaterial({ color: '#d98a2b', roughness: 0.36, metalness: 0.1 }),
     );
 
-    const torso = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 12, 10)), bodyMat);
-    torso.scale.set(0.88, 1.05, 1.25);
-    torso.position.set(0, 0.22, 0);
+    // Realistic plump oval bird body + soft feathered neck/breast contour
+    const torso = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.118, 16, 14)), bodyMat);
+    torso.scale.set(0.92, 0.96, 1.24);
+    torso.position.set(0, 0.22, -0.01);
     bodyPivot.add(torso);
 
-    const chest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082, 10, 8)), goldPlumeMat);
-    chest.position.set(0, 0.20, 0.075);
-    bodyPivot.add(chest);
+    const breast = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.094, 14, 12)), breastMat);
+    breast.scale.set(0.94, 1.02, 1.05);
+    breast.position.set(0, 0.22, 0.072);
+    bodyPivot.add(breast);
 
-    headPivot.position.set(0, 0.34, 0.095);
+    const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.068, 0.07, 8, 12)), bodyMat);
+    neck.position.set(0, 0.31, 0.075);
+    neck.rotation.x = 0.28;
+    bodyPivot.add(neck);
+
+    headPivot.position.set(0, 0.37, 0.098);
     bodyPivot.add(headPivot);
 
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.068, 12, 10)), bodyMat);
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.072, 14, 12)), bodyMat);
+    skull.scale.set(0.96, 0.94, 1.06);
     headPivot.add(skull);
 
-    const beak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.024, 0.082, 6)), beakMat);
-    beak.rotation.x = Math.PI / 2 + 0.18;
-    beak.position.set(0, -0.012, 0.086);
-    headPivot.add(beak);
+    // Two-part realistic tapered beak
+    const upperBeak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.074, 8)), beakMat);
+    upperBeak.rotation.x = Math.PI / 2 + 0.18;
+    upperBeak.scale.set(0.86, 1.0, 0.68);
+    upperBeak.position.set(0, -0.008, 0.088);
+    headPivot.add(upperBeak);
+    const lowerBeak = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.015, 0.056, 7)), beakMat);
+    lowerBeak.rotation.x = Math.PI / 2 + 0.06;
+    lowerBeak.scale.set(0.82, 1.0, 0.56);
+    lowerBeak.position.set(0, -0.024, 0.078);
+    headPivot.add(lowerBeak);
 
-    // Swept phoenix head crest plumes
-    const crestGeo = trackGeo(new THREE.ConeGeometry(0.014, 0.11, 5));
-    for (let i = -1; i <= 1; i++) {
-      const crest = new THREE.Mesh(crestGeo, goldPlumeMat);
-      crest.position.set(i * 0.022, 0.072, -0.026);
-      crest.rotation.set(-0.82, 0, i * -0.2);
-      headPivot.add(crest);
+    // Sculpted layered crown comb / feathered head tuft
+    for (let i = 0; i < 3; i++) {
+      const tuft = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.014, 0.032 - i * 0.006, 6, 8)), combMat);
+      tuft.position.set(0, 0.072 - i * 0.006, 0.012 - i * 0.024);
+      tuft.rotation.x = -0.35 - i * 0.18;
+      headPivot.add(tuft);
     }
-    addEyes(headPivot, 0.044, 0.012, 0.046, 0.014, eyeDarkMat);
+    addEyes(headPivot, 0.048, 0.014, 0.048, 0.014, eyeDarkMat);
 
-    // Two-segment feathered articulated phoenix wings
-    const featherGeo = trackGeo(new THREE.CapsuleGeometry(0.022, 0.13, 5, 8));
+    // Layered multi-feather articulated wings (coverts + secondary + primary wing feathers!)
+    const fGeo = trackGeo(new THREE.CapsuleGeometry(0.019, 0.125, 5, 8));
+    for (const s of [-1, 1]) {
+      const wp = new THREE.Group();
+      wp.position.set(s * 0.098, 0.24, 0.02);
+
+      const covert = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.058, 10, 8)), bodyMat);
+      covert.scale.set(0.45, 0.92, 1.45);
+      covert.position.set(s * 0.012, 0.01, -0.02);
+      wp.add(covert);
+
+      for (let f = 0; f < 5; f++) {
+        const feather = new THREE.Mesh(fGeo, f >= 3 ? wingTipMat : bodyMat);
+        feather.scale.set(0.65, 0.96 + f * 0.05, 0.28);
+        feather.position.set(s * (0.024 + f * 0.014), -0.018 - f * 0.008, -0.018 - f * 0.022);
+        feather.rotation.z = s * (-0.42 - f * 0.12);
+        feather.rotation.x = -0.38 - f * 0.08;
+        wp.add(feather);
+      }
+      bodyPivot.add(wp);
+      if (s === -1) wingLeftPivot = wp;
+      else wingRightPivot = wp;
+    }
+
+    // Layered feathered tail fan
+    tailPivot.position.set(0, 0.22, -0.145);
+    bodyPivot.add(tailPivot);
+    const tailFGeo = trackGeo(new THREE.CapsuleGeometry(0.018, 0.12, 5, 8));
+    for (let i = -2; i <= 2; i++) {
+      const tf = new THREE.Mesh(tailFGeo, Math.abs(i) === 2 ? wingTipMat : bodyMat);
+      tf.scale.set(0.85, 1.0, 0.28);
+      tf.position.set(i * 0.022, 0.03, -0.068);
+      tf.rotation.x = -Math.PI / 2 + 0.45;
+      tf.rotation.z = i * -0.18;
+      tailPivot.add(tf);
+    }
+
+    // Realistic bird legs + 3 forward splayed toes + rear hallux
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.01, 0.135, 8));
+    const toeGeo = trackGeo(new THREE.CapsuleGeometry(0.006, 0.048, 4, 6));
+    for (const lx of [-0.048, 0.048]) {
+      const lp = new THREE.Group();
+      lp.position.set(lx, 0.13, 0.01);
+      const leg = new THREE.Mesh(legGeo, beakMat);
+      leg.position.y = -0.06;
+      lp.add(leg);
+      for (const ang of [-0.45, 0, 0.45]) {
+        const toe = new THREE.Mesh(toeGeo, beakMat);
+        toe.rotation.x = Math.PI / 2;
+        toe.rotation.z = ang;
+        toe.position.set(Math.sin(ang) * 0.024, -0.124, Math.cos(ang) * 0.028);
+        lp.add(toe);
+      }
+      bodyPivot.add(lp);
+      legPivots.push(lp);
+    }
+    root.scale.setScalar(1.08);
+  } else if (petId === 'kappa') {
+    // 4. RIVER KAPPA — Japanese Folklore River Spirit (~0.56m tall)
+    const shellTex = trackTex(createPetCoatTexture('kappa_shell'));
+    const skinTex = trackTex(createPetCoatTexture('kappa_skin'));
+    const skinMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#8ad492', map: skinTex, roughness: 0.48, metalness: 0.06 }),
+    );
+    const bellyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#d7c982', roughness: 0.65, metalness: 0.04 }),
+    );
+    const shellMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#6b9e66', map: shellTex, roughness: 0.42, metalness: 0.16 }),
+    );
+    const rimMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#e6d8ad', roughness: 0.52, metalness: 0.08 }),
+    );
+    const waterMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: '#22d3ee',
+        emissive: new THREE.Color('#0891b2'),
+        emissiveIntensity: 0.45,
+        roughness: 0.08,
+        metalness: 0.12,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.88,
+      }),
+    );
+    const hairMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1b2b20', roughness: 0.82, metalness: 0.04 }),
+    );
+    const beakMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#d8a642', roughness: 0.36, metalness: 0.1 }),
+    );
+
+    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.115, 0.18, 10, 14)), skinMat);
+    torso.position.set(0, 0.25, 0);
+    bodyPivot.add(torso);
+
+    const belly = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.105, 12, 10)), bellyMat);
+    belly.scale.set(0.92, 1.15, 0.58);
+    belly.position.set(0, 0.24, 0.072);
+    bodyPivot.add(belly);
+
+    // Sculpted hexagonal river-turtle carapace shell + pale rim
+    const shell = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.145, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58)), shellMat);
+    shell.rotation.x = -Math.PI / 2;
+    shell.scale.set(0.94, 1.18, 0.68);
+    shell.position.set(0, 0.27, -0.045);
+    bodyPivot.add(shell);
+
+    const shellRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.132, 0.018, 8, 18)), rimMat);
+    shellRim.scale.set(0.96, 1.24, 1.0);
+    shellRim.position.set(0, 0.27, -0.088);
+    bodyPivot.add(shellRim);
+
+    // Head with iconic Japanese water dish crown + bobbed dark hair fringe + duck beak
+    headPivot.position.set(0, 0.44, 0.015);
+    bodyPivot.add(headPivot);
+
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.098, 14, 12)), skinMat);
+    skull.scale.set(1.06, 0.88, 1.0);
+    headPivot.add(skull);
+
+    // Signature recessed water dish (Sara)
+    const dishRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.068, 0.014, 8, 18)), rimMat);
+    dishRim.rotation.x = Math.PI / 2;
+    dishRim.position.set(0, 0.078, 0);
+    headPivot.add(dishRim);
+
+    const waterPool = new THREE.Mesh(trackGeo(new THREE.CircleGeometry(0.062, 16)), waterMat);
+    waterPool.rotation.x = -Math.PI / 2;
+    waterPool.position.set(0, 0.076, 0);
+    headPivot.add(waterPool);
+
+    // Surrounding dark river-spirit hair fringe
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const strand = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.022, 0.075, 5)), hairMat);
+      strand.position.set(Math.cos(a) * 0.086, 0.048, Math.sin(a) * 0.084);
+      strand.rotation.x = Math.PI + Math.sin(a) * 0.25;
+      strand.rotation.z = -Math.cos(a) * 0.25;
+      headPivot.add(strand);
+    }
+
+    const beak = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.042, 0.082, 8)), beakMat);
+    beak.rotation.x = Math.PI / 2 + 0.12;
+    beak.scale.set(1.18, 1.0, 0.52);
+    beak.position.set(0, -0.015, 0.098);
+    headPivot.add(beak);
+    addEyes(headPivot, 0.046, 0.018, 0.078, 0.016, eyeDarkMat);
+
+    // 2 Webbed Arms + 2 Webbed Feet
+    const armGeo = trackGeo(new THREE.CapsuleGeometry(0.028, 0.13, 6, 8));
+    const handGeo = trackGeo(new THREE.BoxGeometry(0.062, 0.02, 0.072));
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(armGeo, skinMat);
+      arm.position.set(s * 0.145, 0.26, 0.02);
+      arm.rotation.z = s * 0.52;
+      bodyPivot.add(arm);
+      const hand = new THREE.Mesh(handGeo, beakMat);
+      hand.position.set(s * 0.195, 0.18, 0.045);
+      bodyPivot.add(hand);
+    }
+    const legGeo = trackGeo(new THREE.CapsuleGeometry(0.032, 0.095, 6, 8));
+    const footGeo = trackGeo(new THREE.BoxGeometry(0.072, 0.02, 0.115));
+    for (const lx of [-0.068, 0.068]) {
+      const lp = new THREE.Group();
+      lp.position.set(lx, 0.14, 0.01);
+      const leg = new THREE.Mesh(legGeo, skinMat);
+      leg.position.y = -0.055;
+      lp.add(leg);
+      const foot = new THREE.Mesh(footGeo, beakMat);
+      foot.position.set(0, -0.125, 0.032);
+      lp.add(foot);
+      bodyPivot.add(lp);
+      legPivots.push(lp);
+    }
+    root.scale.setScalar(1.06);
+  } else if (petId === 'snake') {
+    // 5. EMERALD VIPER — Articulated Undulating Coiled Serpent (~0.62m tall alert posture!)
+    const viperTex = trackTex(createPetCoatTexture('viper_scales'));
+    const scaleMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#4ad47e', map: viperTex, roughness: 0.28, metalness: 0.22 }),
+    );
+    const bellyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#c4d88c', roughness: 0.44, metalness: 0.08 }),
+    );
+    const tongueMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#7f1d1d', emissiveIntensity: 0.4, roughness: 0.3 }),
+    );
+
+    // Sculpted coiled base resting naturally on the ground
+    const coil1 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.185, 0.048, 12, 28)), scaleMat);
+    coil1.rotation.x = Math.PI / 2;
+    coil1.position.set(0, 0.048, 0);
+    bodyPivot.add(coil1);
+
+    const coil2 = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.128, 0.042, 10, 24)), scaleMat);
+    coil2.rotation.x = Math.PI / 2;
+    coil2.position.set(0, 0.115, 0);
+    bodyPivot.add(coil2);
+
+    // Rising articulated S-curve spine segments (undulate smoothly in update!)
+    let parentSeg: THREE.Group = bodyPivot;
+    const segRadii = [0.042, 0.038, 0.034, 0.031, 0.029, 0.028];
+    for (let i = 0; i < segRadii.length; i++) {
+      const seg = new THREE.Group();
+      seg.position.set(0, i === 0 ? 0.13 : 0.068, i === 0 ? -0.02 : 0.015);
+      const mesh = new THREE.Mesh(
+        trackGeo(new THREE.CapsuleGeometry(segRadii[i], 0.056, 8, 12)),
+        scaleMat,
+      );
+      seg.add(mesh);
+      const ventral = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(segRadii[i] * 1.1, 0.068, segRadii[i] * 0.55)),
+        bellyMat,
+      );
+      ventral.position.z = segRadii[i] * 0.72;
+      seg.add(ventral);
+      parentSeg.add(seg);
+      snakeSegments.push(seg);
+      parentSeg = seg;
+    }
+
+    // Triangular viper head with flared venom glands, brow ridges, vertical-slit amber eyes & flicking tongue
+    headPivot.position.set(0, 0.065, 0.02);
+    parentSeg.add(headPivot);
+
+    const skull = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.068, 0.165, 5)), scaleMat);
+    skull.rotation.x = Math.PI / 2;
+    skull.scale.set(1.12, 1.0, 0.52);
+    skull.position.set(0, 0, 0.048);
+    headPivot.add(skull);
+
+    const jaw = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.072, 0.022, 0.105)), bellyMat);
+    jaw.position.set(0, -0.02, 0.042);
+    headPivot.add(jaw);
+
+    addEyes(headPivot, 0.036, 0.012, 0.064, 0.013, eyeAmberMat);
+
+    forkedTongue = new THREE.Group();
+    forkedTongue.position.set(0, -0.012, 0.128);
+    const stem = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.008, 0.004, 0.068)), tongueMat);
+    stem.position.z = 0.034;
+    forkedTongue.add(stem);
+    for (const s of [-1, 1]) {
+      const tip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.006, 0.004, 0.028)), tongueMat);
+      tip.position.set(s * 0.012, 0, 0.075);
+      tip.rotation.y = s * 0.45;
+      forkedTongue.add(tip);
+    }
+    headPivot.add(forkedTongue);
+
+    // Tapered alert tail tip extending from outer coil
+    tailPivot.position.set(0.18, 0.042, -0.04);
+    bodyPivot.add(tailPivot);
+    const tailTip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.026, 0.22, 8)), bellyMat);
+    tailTip.rotation.x = -Math.PI / 2;
+    tailTip.position.set(0, 0, -0.11);
+    tailPivot.add(tailTip);
+    root.scale.setScalar(1.06);
+  } else if (petId === 'butterfly') {
+    // 6. MORPHO BUTTERFLY — Iridescent Azure Hovering Butterfly (~0.44m wingspan)
+    const wingTex = trackTex(createPetCoatTexture('morpho_wing'));
+    const wingMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: '#bae6fd',
+        map: wingTex,
+        emissive: new THREE.Color('#0284c7'),
+        emissiveIntensity: 0.35,
+        roughness: 0.24,
+        metalness: 0.58,
+        clearcoat: 0.85,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.94,
+      }),
+    );
+    const bodyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#141926', roughness: 0.62, metalness: 0.22 }),
+    );
+
+    // Elevate body so it hovers gracefully beside operator shoulder height
+    bodyPivot.position.y = 0.52;
+
+    const thorax = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.026, 0.088, 8, 12)), bodyMat);
+    thorax.rotation.x = Math.PI / 2;
+    bodyPivot.add(thorax);
+
+    const abdomen = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.018, 0.145, 6, 10)), bodyMat);
+    abdomen.rotation.x = Math.PI / 2 - 0.18;
+    abdomen.position.set(0, -0.02, -0.115);
+    bodyPivot.add(abdomen);
+
+    headPivot.position.set(0, 0.008, 0.072);
+    bodyPivot.add(headPivot);
+    const headMesh = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.024, 10, 8)), bodyMat);
+    headPivot.add(headMesh);
+    addEyes(headPivot, 0.018, 0.004, 0.016, 0.009, eyeDarkMat);
+
+    const antGeo = trackGeo(new THREE.CylinderGeometry(0.0025, 0.003, 0.14, 5));
+    const clubGeo = trackGeo(new THREE.SphereGeometry(0.007, 6, 6));
+    for (const s of [-1, 1]) {
+      const ant = new THREE.Mesh(antGeo, bodyMat);
+      ant.position.set(s * 0.032, 0.048, 0.056);
+      ant.rotation.set(0.75, 0, s * -0.45);
+      headPivot.add(ant);
+      const club = new THREE.Mesh(clubGeo, bodyMat);
+      club.position.set(s * 0.062, 0.095, 0.105);
+      headPivot.add(club);
+    }
+
+    // Double-lobed veined Morpho upper + lower wing shapes
+    const foreShape = new THREE.Shape();
+    foreShape.moveTo(0, 0);
+    foreShape.quadraticCurveTo(0.14, 0.22, 0.34, 0.16);
+    foreShape.quadraticCurveTo(0.38, 0.04, 0.22, -0.04);
+    foreShape.quadraticCurveTo(0.1, -0.06, 0, -0.02);
+    foreShape.closePath();
+    const foreGeo = trackGeo(new THREE.ShapeGeometry(foreShape, 10));
+
+    const hindShape = new THREE.Shape();
+    hindShape.moveTo(0, -0.02);
+    hindShape.quadraticCurveTo(0.14, -0.04, 0.24, -0.14);
+    hindShape.quadraticCurveTo(0.20, -0.28, 0.06, -0.24);
+    hindShape.quadraticCurveTo(-0.01, -0.16, 0, -0.02);
+    hindShape.closePath();
+    const hindGeo = trackGeo(new THREE.ShapeGeometry(hindShape, 10));
+
+    for (const s of [-1, 1]) {
+      const wp = new THREE.Group();
+      wp.position.set(s * 0.022, 0.015, 0.02);
+      const fore = new THREE.Mesh(foreGeo, wingMat);
+      fore.rotation.x = -Math.PI / 2;
+      fore.scale.x = s;
+      wp.add(fore);
+
+      const hind = new THREE.Mesh(hindGeo, wingMat);
+      hind.rotation.x = -Math.PI / 2;
+      hind.scale.x = s;
+      wp.add(hind);
+
+      bodyPivot.add(wp);
+      if (s === -1) wingLeftPivot = wp;
+      else wingRightPivot = wp;
+    }
+  } else {
+    // 7. GOLDEN EAGLE — Soaring Adult Bird of Prey (~0.64m wingspan)
+    const eagleTex = trackTex(createPetCoatTexture('eagle_feather'));
+    const bodyMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#7c5334', map: eagleTex, roughness: 0.64, metalness: 0.08 }),
+    );
+    const goldNapeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#d49d3c', roughness: 0.56, metalness: 0.14 }),
+    );
+    const darkWingMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#2a1a10', roughness: 0.68, metalness: 0.08 }),
+    );
+    const beakMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.28, metalness: 0.18 }),
+    );
+
+    // Majestic soaring eagle hovers comfortably above ground
+    bodyPivot.position.y = 0.62;
+
+    const torso = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.095, 0.24, 10, 14)), bodyMat);
+    torso.rotation.x = Math.PI / 2 - 0.18;
+    bodyPivot.add(torso);
+
+    const neck = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.068, 0.085, 8, 12)), goldNapeMat);
+    neck.position.set(0, 0.06, 0.145);
+    neck.rotation.x = 0.62;
+    bodyPivot.add(neck);
+
+    headPivot.position.set(0, 0.10, 0.215);
+    bodyPivot.add(headPivot);
+
+    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.064, 12, 10)), goldNapeMat);
+    skull.scale.set(0.92, 0.88, 1.15);
+    headPivot.add(skull);
+
+    // Hooked predatory golden-yellow raptor beak
+    const cere = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.024, 0.068, 8)), beakMat);
+    cere.rotation.x = Math.PI / 2 + 0.16;
+    cere.position.set(0, -0.008, 0.082);
+    headPivot.add(cere);
+    const hook = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.012, 0.036, 6)), darkWingMat);
+    hook.rotation.x = Math.PI - 0.28;
+    hook.position.set(0, -0.026, 0.112);
+    headPivot.add(hook);
+
+    // Fierce raptor brow ridge + sharp golden eyes
+    const browGeo = trackGeo(new THREE.BoxGeometry(0.036, 0.012, 0.048));
+    for (const s of [-1, 1]) {
+      const brow = new THREE.Mesh(browGeo, darkWingMat);
+      brow.position.set(s * 0.038, 0.028, 0.034);
+      brow.rotation.z = s * -0.22;
+      headPivot.add(brow);
+    }
+    addEyes(headPivot, 0.042, 0.012, 0.046, 0.012, eyeAmberMat);
+
+    // Broad two-segment soaring wings with distinct splayed primary finger feathers
+    const primaryGeo = trackGeo(new THREE.CapsuleGeometry(0.018, 0.18, 5, 8));
     for (const s of [-1, 1]) {
       const wpInner = new THREE.Group();
-      wpInner.position.set(s * 0.082, 0.25, 0.02);
+      wpInner.position.set(s * 0.075, 0.045, 0.04);
 
-      const innerBase = new THREE.Mesh(trackGeo(new THREE.CapsuleGeometry(0.026, 0.12, 6, 8)), bodyMat);
-      innerBase.rotation.z = s * -1.25;
-      innerBase.position.set(s * 0.065, 0.03, 0);
-      wpInner.add(innerBase);
-
-      for (let f = 0; f < 3; f++) {
-        const sec = new THREE.Mesh(featherGeo, f === 0 ? goldPlumeMat : bodyMat);
-        sec.position.set(s * (0.06 + f * 0.032), -0.02 - f * 0.01, -0.01 - f * 0.012);
-        sec.rotation.z = s * (-1.9 + f * 0.16);
-        sec.scale.set(0.95, 1.0, 0.35);
-        wpInner.add(sec);
-      }
+      const arm = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.038, 0.18)), bodyMat);
+      arm.position.set(s * 0.12, 0.01, -0.02);
+      wpInner.add(arm);
 
       const wpOuter = new THREE.Group();
-      wpOuter.position.set(s * 0.13, 0.04, 0);
-      for (let f = 0; f < 4; f++) {
-        const prim = new THREE.Mesh(featherGeo, f % 2 === 0 ? goldPlumeMat : bodyMat);
-        prim.position.set(s * (0.065 + f * 0.026), 0.01 - f * 0.022, -0.008 - f * 0.012);
-        prim.rotation.z = s * (-1.55 - f * 0.18);
-        prim.scale.set(0.82, 1.15 - f * 0.08, 0.30);
+      wpOuter.position.set(s * 0.23, 0.01, 0);
+      const outerPanel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.18, 0.028, 0.15)), darkWingMat);
+      outerPanel.position.set(s * 0.09, 0.0, -0.02);
+      wpOuter.add(outerPanel);
+
+      for (let f = 0; f < 5; f++) {
+        const prim = new THREE.Mesh(primaryGeo, f === 0 ? goldNapeMat : darkWingMat);
+        prim.scale.set(0.75, 1.0 - f * 0.08, 0.22);
+        prim.position.set(s * (0.20 + f * 0.012), 0.01, 0.03 - f * 0.042);
+        prim.rotation.z = s * -1.42;
+        prim.rotation.y = s * (0.25 - f * 0.16);
         wpOuter.add(prim);
       }
+
       wpInner.add(wpOuter);
       bodyPivot.add(wpInner);
       if (s === -1) {
@@ -972,263 +1134,29 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
       }
     }
 
-    // 2 Slender bird legs + talons
-    const legGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.012, 0.14, 6));
-    const clawGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.014, 0.068));
-    for (const lx of [-0.048, 0.048]) {
-      const lp = new THREE.Group();
-      lp.position.set(lx, 0.13, 0.01);
+    // Fan-shaped banded raptor tail
+    tailPivot.position.set(0, -0.02, -0.175);
+    bodyPivot.add(tailPivot);
+    const tailGeo = trackGeo(new THREE.CapsuleGeometry(0.022, 0.17, 5, 8));
+    for (let i = -2; i <= 2; i++) {
+      const f = new THREE.Mesh(tailGeo, Math.abs(i) <= 1 ? darkWingMat : bodyMat);
+      f.scale.set(0.95, 1.0, 0.2);
+      f.rotation.x = Math.PI / 2 - 0.12;
+      f.rotation.z = i * 0.2;
+      f.position.set(i * 0.032, 0, -0.088);
+      tailPivot.add(f);
+    }
+
+    // Tucked sharp talons
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.012, 0.11, 6));
+    for (const lx of [-0.046, 0.046]) {
       const leg = new THREE.Mesh(legGeo, beakMat);
-      leg.position.y = -0.065;
-      lp.add(leg);
-      const claw = new THREE.Mesh(clawGeo, beakMat);
-      claw.position.set(0, -0.125, 0.015);
-      lp.add(claw);
-      bodyPivot.add(lp);
-      legPivots.push(lp);
-    }
-
-    // Long flowing twin golden tail streamers
-    tailPivot.position.set(0, 0.19, -0.12);
-    bodyPivot.add(tailPivot);
-    const plumeGeo = trackGeo(new THREE.ConeGeometry(0.028, 0.36, 6));
-    for (const s of [-1, 0, 1]) {
-      const plume = new THREE.Mesh(plumeGeo, s === 0 ? bodyMat : goldPlumeMat);
-      plume.rotation.x = -Math.PI / 2 - 0.22;
-      plume.rotation.z = s * 0.14;
-      plume.position.set(s * 0.036, -0.03, -0.17);
-      tailPivot.add(plume);
-    }
-  } else if (petId === 'rabbit') {
-    // 6. SNOW HARE — Small Realistic Companion Rabbit (~0.30m tall)
-    const furTex = trackTex(createPetCoatTexture('rabbit_fur'));
-    const furMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#ece8e0',
-        map: furTex,
-        roughness: 0.85,
-        metalness: 0.02,
-      }),
-    );
-    const pinkMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#dba7b0',
-        roughness: 0.72,
-        metalness: 0.02,
-      }),
-    );
-
-    const torso = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.115, 12, 10)), furMat);
-    torso.scale.set(0.95, 0.92, 1.25);
-    torso.position.set(0, 0.135, 0);
-    bodyPivot.add(torso);
-
-    headPivot.position.set(0, 0.225, 0.125);
-    bodyPivot.add(headPivot);
-
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.076, 12, 10)), furMat);
-    skull.scale.set(0.96, 0.94, 1.12);
-    headPivot.add(skull);
-
-    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.014, 8, 6)), pinkMat);
-    nose.position.set(0, -0.012, 0.082);
-    headPivot.add(nose);
-
-    // Tall realistic rabbit ears with soft pink inner planes
-    const earGeo = trackGeo(new THREE.CapsuleGeometry(0.021, 0.125, 6, 8));
-    const innerGeo = trackGeo(new THREE.CapsuleGeometry(0.012, 0.095, 6, 6));
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, furMat);
-      ear.position.set(s * 0.036, 0.118, -0.012);
-      ear.rotation.set(-0.18, 0, s * -0.15);
-      headPivot.add(ear);
-      const inner = new THREE.Mesh(innerGeo, pinkMat);
-      inner.position.set(s * 0.036, 0.115, 0.002);
-      inner.rotation.set(-0.18, 0, s * -0.15);
-      headPivot.add(inner);
-    }
-    addEyes(headPivot, 0.044, 0.014, 0.056, 0.015, eyeDarkMat);
-
-    // Compact front paws + hind haunches
-    const pawGeo = trackGeo(new THREE.SphereGeometry(0.034, 8, 6));
-    const legCoords: Array<[number, number, number]> = [
-      [-0.052, 0.085, 1.0],
-      [0.052, 0.085, 1.0],
-      [-0.076, -0.065, 1.45],
-      [0.076, -0.065, 1.45],
-    ];
-    for (const [lx, lz, zScale] of legCoords) {
-      const lp = new THREE.Group();
-      lp.position.set(lx, 0.06, lz);
-      const paw = new THREE.Mesh(pawGeo, furMat);
-      paw.scale.set(0.95, 0.65, zScale);
-      paw.position.y = -0.032;
-      lp.add(paw);
-      bodyPivot.add(lp);
-      legPivots.push(lp);
-    }
-
-    // Fluffy cotton bobtail
-    tailPivot.position.set(0, 0.13, -0.145);
-    bodyPivot.add(tailPivot);
-    const bob = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.045, 10, 8)), furMat);
-    tailPivot.add(bob);
-  } else {
-    // 7–10. REALISTIC SMALL QUADRUPEDS: DOG (K9 Shepherd), WOLF PUP, FOX (Red Vixen), TIGER CUB
-    const coatKind =
-      petId === 'tiger'
-        ? 'tiger_fur'
-        : petId === 'wolf'
-          ? 'wolf_fur'
-          : petId === 'fox'
-            ? 'fox_fur'
-            : 'dog_fur';
-    const coatTex = trackTex(createPetCoatTexture(coatKind));
-    const coatHex =
-      petId === 'tiger'
-        ? '#e0832e'
-        : petId === 'wolf'
-          ? '#8e9aa6'
-          : petId === 'fox'
-            ? '#cf5d26'
-            : '#9b6b3e';
-    const accentHex =
-      petId === 'tiger'
-        ? '#f4e6d2'
-        : petId === 'wolf'
-          ? '#dce4ec'
-          : petId === 'fox'
-            ? '#f2eee8'
-            : '#2c2522';
-    const pawHex = petId === 'fox' ? '#231f1e' : accentHex;
-    const isFox = petId === 'fox';
-    const isTiger = petId === 'tiger';
-    const scaleH = isFox ? 0.86 : 1.0;
-
-    const coatMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: coatHex,
-        map: coatTex,
-        roughness: 0.78,
-        metalness: 0.04,
-      }),
-    );
-    const accentMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: accentHex,
-        roughness: 0.8,
-        metalness: 0.02,
-      }),
-    );
-    const pawMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: pawHex,
-        roughness: 0.76,
-        metalness: 0.04,
-      }),
-    );
-    const noseMat = trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#1e1b1a',
-        roughness: 0.35,
-        metalness: 0.1,
-      }),
-    );
-
-    const torso = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(0.098 * scaleH, 0.25 * scaleH, 10, 14)),
-      coatMat,
-    );
-    torso.rotation.x = Math.PI / 2;
-    torso.position.set(0, 0.23 * scaleH, 0);
-    bodyPivot.add(torso);
-
-    const chest = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082 * scaleH, 10, 8)), accentMat);
-    chest.position.set(0, 0.22 * scaleH, 0.115 * scaleH);
-    bodyPivot.add(chest);
-
-    if (petId === 'dog') {
-      const collar = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.075, 0.013, 8, 16)), collarStrapMat);
-      collar.rotation.x = Math.PI / 2 - 0.38;
-      collar.position.set(0, 0.285, 0.135);
-      bodyPivot.add(collar);
-      const tag = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.018, 0.018, 0.008, 10)), collarGoldMat);
-      tag.rotation.x = Math.PI / 2;
-      tag.position.set(0, 0.258, 0.205);
-      bodyPivot.add(tag);
-    }
-
-    headPivot.position.set(0, 0.335 * scaleH, 0.18 * scaleH);
-    bodyPivot.add(headPivot);
-
-    const skull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.082 * scaleH, 12, 10)), coatMat);
-    skull.scale.set(isTiger ? 1.08 : 0.96, 0.94, 1.08);
-    headPivot.add(skull);
-
-    const snoutLen = isTiger ? 0.078 : isFox ? 0.125 : 0.105;
-    const snout = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.068 * scaleH, 0.052 * scaleH, snoutLen * scaleH)),
-      accentMat,
-    );
-    snout.position.set(0, -0.02 * scaleH, 0.082 * scaleH);
-    headPivot.add(snout);
-
-    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.017 * scaleH, 8, 6)), noseMat);
-    nose.position.set(0, -0.006 * scaleH, (0.082 + snoutLen * 0.5) * scaleH);
-    headPivot.add(nose);
-
-    const earGeo = isTiger
-      ? trackGeo(new THREE.SphereGeometry(0.028, 8, 6))
-      : trackGeo(new THREE.ConeGeometry(0.032 * scaleH, (isFox ? 0.10 : 0.084) * scaleH, 5));
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(earGeo, coatMat);
-      ear.position.set(s * 0.052 * scaleH, 0.085 * scaleH, -0.006);
-      ear.rotation.z = s * -0.18;
-      headPivot.add(ear);
-    }
-    addEyes(headPivot, 0.038 * scaleH, 0.016 * scaleH, 0.072 * scaleH, 0.015 * scaleH, eyeAmberMat);
-
-    const legGeo = trackGeo(new THREE.CapsuleGeometry(0.029 * scaleH, 0.135 * scaleH, 6, 8));
-    const pawGeo = trackGeo(new THREE.SphereGeometry(0.034 * scaleH, 8, 6));
-    const legCoords: Array<[number, number]> = [
-      [-0.072 * scaleH, 0.11 * scaleH],
-      [0.072 * scaleH, 0.11 * scaleH],
-      [-0.076 * scaleH, -0.115 * scaleH],
-      [0.076 * scaleH, -0.115 * scaleH],
-    ];
-    for (const [lx, lz] of legCoords) {
-      const lp = new THREE.Group();
-      lp.position.set(lx, 0.185 * scaleH, lz);
-      const leg = new THREE.Mesh(legGeo, isFox ? pawMat : coatMat);
-      leg.position.y = -0.082 * scaleH;
-      lp.add(leg);
-      const paw = new THREE.Mesh(pawGeo, pawMat);
-      paw.scale.set(1.0, 0.62, 1.25);
-      paw.position.set(0, -0.162 * scaleH, 0.014 * scaleH);
-      lp.add(paw);
-      bodyPivot.add(lp);
-      legPivots.push(lp);
-    }
-
-    // Species-tailored fluffy / ringed tail
-    tailPivot.position.set(0, 0.23 * scaleH, -0.18 * scaleH);
-    bodyPivot.add(tailPivot);
-    const tailThick = isFox || petId === 'wolf' ? 0.038 : 0.022;
-    const tailMesh = new THREE.Mesh(
-      trackGeo(new THREE.CapsuleGeometry(tailThick * scaleH, 0.24 * scaleH, 6, 10)),
-      coatMat,
-    );
-    tailMesh.position.set(0, 0.02 * scaleH, -0.12 * scaleH);
-    tailMesh.rotation.x = Math.PI / 2 - (petId === 'dog' ? -0.45 : 0.22);
-    tailPivot.add(tailMesh);
-    if (isFox || petId === 'wolf') {
-      const tip = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.042 * scaleH, 8, 8)), accentMat);
-      tip.position.set(0, 0.04 * scaleH, -0.25 * scaleH);
-      tailPivot.add(tip);
+      leg.position.set(lx, -0.095, -0.045);
+      leg.rotation.x = 0.55;
+      bodyPivot.add(leg);
     }
   }
 
-  // Enable grounded shadows across every mesh of the companion pet
   root.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
       obj.castShadow = true;
@@ -1236,55 +1164,79 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }
   });
 
-  const isRabbit = petId === 'rabbit';
-  const isDog = petId === 'dog';
+  const isFlyer = petId === 'butterfly' || petId === 'eagle';
+  const isSnake = petId === 'snake';
+  const isButterfly = petId === 'butterfly';
+  const isChick = petId === 'phoenix';
+  const baseBodyY = petId === 'eagle' ? 0.62 : petId === 'butterfly' ? 0.52 : 0;
 
   const update = (timeSec: number, moveSpeed = 0, excited = false) => {
     const moving = moveSpeed > 0.25;
     const rate = moving ? Math.min(13, 6 + moveSpeed * 1.4) : excited ? 5.2 : 2.3;
 
-    if (isRabbit) {
-      // Natural lively rabbit hop gait when moving
+    if (isFlyer) {
+      const bob = Math.sin(timeSec * (isButterfly ? 3.8 : 2.2)) * (isButterfly ? 0.085 : 0.06);
+      bodyPivot.position.y = baseBodyY + bob;
+      bodyPivot.rotation.z = Math.sin(timeSec * 1.6) * (isButterfly ? 0.16 : 0.09);
+      bodyPivot.rotation.x = moving ? 0.18 : Math.cos(timeSec * 1.8) * 0.05;
+    } else if (isSnake) {
+      bodyPivot.position.y = 0;
+      for (let i = 0; i < snakeSegments.length; i++) {
+        const seg = snakeSegments[i];
+        seg.rotation.z = Math.sin(timeSec * (moving ? 5.2 : 2.4) - i * 0.62) * (0.14 + i * 0.025);
+        seg.rotation.x = Math.cos(timeSec * (moving ? 4.4 : 2.0) - i * 0.5) * 0.08;
+      }
+      if (forkedTongue) {
+        const cycle = (timeSec * 0.72) % 1;
+        forkedTongue.visible = cycle > 0.72;
+        forkedTongue.scale.z = cycle > 0.72 ? Math.sin(((cycle - 0.72) / 0.28) * Math.PI) * 1.25 : 0.01;
+      }
+    } else if (isChick) {
       bodyPivot.position.y = moving
-        ? Math.abs(Math.sin(timeSec * rate * 0.85)) * 0.11
-        : excited
-          ? Math.abs(Math.sin(timeSec * 4.6)) * 0.055
-          : Math.sin(timeSec * 2.4) * 0.008;
-      bodyPivot.rotation.x = moving ? Math.cos(timeSec * rate * 0.85) * 0.16 : 0;
+        ? Math.abs(Math.sin(timeSec * rate)) * 0.052
+        : Math.sin(timeSec * 2.6) * 0.008;
+      // Realistic subtle chick pecking / alert scan
+      const peck = !moving && Math.sin(timeSec * 1.35) > 0.72 ? 0.34 : 0;
+      headPivot.rotation.x = Math.sin(timeSec * 2.2) * 0.08 + peck;
     } else {
       bodyPivot.position.y = moving
-        ? Math.abs(Math.sin(timeSec * rate)) * 0.045
+        ? Math.abs(Math.sin(timeSec * rate)) * 0.048
         : excited
-          ? Math.abs(Math.sin(timeSec * 5.0)) * 0.038
-          : Math.sin(timeSec * 2.2) * 0.008;
+          ? Math.abs(Math.sin(timeSec * 4.8)) * 0.04
+          : Math.sin(timeSec * 2.0) * 0.008;
     }
 
-    // Subtle chest breathing expansion + grounded weight shift
-    const breath = Math.sin(timeSec * 2.15) * 0.024;
-    bodyPivot.scale.set(1 + breath * 0.45, 1 + breath, 1 + breath * 0.35);
+    const breath = Math.sin(timeSec * 2.1) * 0.02;
+    bodyPivot.scale.set(1 + breath * 0.4, 1 + breath, 1 + breath * 0.3);
 
-    // Curious organic head scan & periodic gentle tilt
-    headPivot.rotation.y = Math.sin(timeSec * 1.12) * 0.20 + Math.sin(timeSec * 0.47) * 0.09;
-    headPivot.rotation.x = Math.sin(timeSec * 1.85) * 0.065 + (excited ? -0.14 : 0);
-    headPivot.rotation.z = Math.sin(timeSec * 0.86) * 0.09;
+    headPivot.rotation.y = Math.sin(timeSec * 1.15) * 0.22 + Math.sin(timeSec * 0.45) * 0.08;
+    if (!isChick) {
+      headPivot.rotation.x = Math.sin(timeSec * 1.8) * 0.065 + (excited ? -0.14 : 0);
+    }
+    headPivot.rotation.z = Math.sin(timeSec * 0.85) * 0.08;
 
-    // Enthusiastic dog wag vs graceful feline/drake sway
-    const tailFreq = isDog ? (moving ? 9.5 : 5.6) : moving ? 6.5 : 2.9;
-    const tailAmp = isDog ? 0.54 : 0.38;
-    tailPivot.rotation.y = Math.sin(timeSec * tailFreq) * tailAmp;
-    tailPivot.rotation.z = Math.cos(timeSec * 2.3) * 0.12;
-    tailPivot.rotation.x = Math.sin(timeSec * 1.7) * 0.06;
+    tailPivot.rotation.y = Math.sin(timeSec * (moving ? 6.4 : 2.6)) * 0.36;
+    tailPivot.rotation.z = Math.cos(timeSec * 2.1) * 0.10;
 
-    // Two-segment articulated wingbeat cycle (outer wingtip lags inner arm for realistic lift & fold)
     if (wingLeftPivot && wingRightPivot) {
-      const flapAmp = moving || excited ? 0.52 : 0.24;
-      const flapFreq = moving || excited ? 6.2 : 2.35;
-      const innerFlap = Math.sin(timeSec * flapFreq) * flapAmp + 0.16;
-      const outerFold = Math.sin(timeSec * flapFreq - 0.62) * (flapAmp * 0.72) - 0.12;
+      const flapAmp = isButterfly
+        ? 0.92
+        : moving || excited
+          ? 0.56
+          : petId === 'eagle'
+            ? 0.28
+            : 0.22;
+      const flapFreq = isButterfly
+        ? 11.5
+        : moving || excited
+          ? 6.4
+          : petId === 'eagle'
+            ? 2.2
+            : 3.1;
+      const innerFlap = Math.sin(timeSec * flapFreq) * flapAmp + (isButterfly ? 0.12 : 0.16);
+      const outerFold = Math.sin(timeSec * flapFreq - 0.55) * (flapAmp * 0.65) - 0.1;
       wingLeftPivot.rotation.z = -innerFlap;
       wingRightPivot.rotation.z = innerFlap;
-      wingLeftPivot.rotation.y = Math.sin(timeSec * flapFreq) * 0.08;
-      wingRightPivot.rotation.y = -Math.sin(timeSec * flapFreq) * 0.08;
       if (wingLeftOuterPivot && wingRightOuterPivot) {
         wingLeftOuterPivot.rotation.z = -outerFold;
         wingRightOuterPivot.rotation.z = outerFold;
@@ -1292,8 +1244,8 @@ export function buildCompanionPet3D(petId: Exclude<PetId, 'none'>): CompanionPet
     }
 
     for (let i = 0; i < legPivots.length; i++) {
-      const phase = isRabbit ? (i < 2 ? 0 : Math.PI) : i === 0 || i === 3 ? 0 : Math.PI;
-      legPivots[i].rotation.x = moving ? Math.sin(timeSec * rate + phase) * 0.48 : Math.sin(timeSec * 1.6 + phase) * 0.025;
+      const phase = i === 0 || i === 3 ? 0 : Math.PI;
+      legPivots[i].rotation.x = moving ? Math.sin(timeSec * rate + phase) * 0.46 : Math.sin(timeSec * 1.6 + phase) * 0.025;
     }
   };
 

@@ -35,6 +35,7 @@ const ARCHETYPE_BADGE_COLORS: Record<OperatorId, string> = {
   valkyra: 'border-[#f43f5e]/60 text-[#fda4af] bg-[#380e1b]/75',
   viktor: 'border-[#22d3ee]/60 text-[#67e8f9] bg-[#0a2b34]/75',
   aether: 'border-[#a855f7]/60 text-[#d8b4fe] bg-[#25113b]/75',
+  nyx: 'border-[#10b981]/60 text-[#6ee7b7] bg-[#0a2e22]/75',
 };
 
 export function CharacterSelection({

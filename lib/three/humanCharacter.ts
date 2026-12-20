@@ -505,6 +505,33 @@ function buildSculptedHead(
     const mohawk = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.056, 0.18), hairMat);
     mohawk.position.set(0, 0.238, -0.015);
     head.add(mohawk);
+  } else if (arch === 'female_striker' && opId === 'nyx') {
+    // Nyx: Sleek asymmetrical tactical bob + glowing emerald hairband + swaying neck strands
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
+    hairCap.scale.set(craniumW * 1.14, craniumH * 1.11, craniumD * 1.15);
+    hairCap.position.set(0, 0.146, -0.008);
+    head.add(hairCap);
+
+    const sideSweep = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.105, 8, 12), hairMat);
+    sideSweep.position.set(-0.044, 0.214, 0.056);
+    sideSweep.rotation.z = -1.18;
+    head.add(sideSweep);
+
+    for (const side of [-1, 1]) {
+      const bobLen = side === -1 ? 0.165 : 0.135;
+      const bobLock = new THREE.Group();
+      bobLock.position.set(side * 0.088, 0.132, 0.015);
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, bobLen, 6, 10), hairMat);
+      mesh.position.set(0, -bobLen * 0.42, 0.012);
+      bobLock.add(mesh);
+      head.add(bobLock);
+      hairRibbons.push(bobLock);
+    }
+
+    const headBand = new THREE.Mesh(new THREE.TorusGeometry(craniumW * 1.09, 0.0065, 8, 24), glowMat);
+    headBand.rotation.x = Math.PI / 2 + 0.14;
+    headBand.position.set(0, 0.192, -0.002);
+    head.add(headBand);
   } else if (arch === 'female_striker') {
     // Valkyra Redesigned: High-fashion tactical hair crown + sculpted wispy temple bangs + voluminous layered 2-joint ponytail!
     const hairCap = new THREE.Mesh(new THREE.SphereGeometry(1, 22, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
@@ -699,29 +726,30 @@ export function buildHumanCharacter(options: {
     metalness: 0.08,
   });
 
-  const jacketHex = options.isEnemy ? '#2c1f22' : skin.jacketHex;
-  const vestHex = options.isEnemy ? '#1a1416' : skin.vestHex;
-  const pantsHex = options.isEnemy ? '#1e191b' : skin.pantsHex;
-  const accentHex = options.isEnemy ? '#dc2626' : v.accentGlowHex;
+  // Crisp Armored PMC Commando palette for enemies (replaces dark muddy zombie look!)
+  const jacketHex = options.isEnemy ? '#3b4a5e' : skin.jacketHex;
+  const vestHex = options.isEnemy ? '#1f2937' : skin.vestHex;
+  const pantsHex = options.isEnemy ? '#283444' : skin.pantsHex;
+  const accentHex = options.isEnemy ? '#ef4444' : v.accentGlowHex;
 
   const jacketMat = new THREE.MeshStandardMaterial({
     color: jacketHex,
     bumpMap: bundle?.clothBumpTex ?? null,
     bumpScale: 0.011,
-    roughness: 0.80,
-    metalness: 0.08,
-    emissive: options.isEnemy ? new THREE.Color('#3d0f17') : new THREE.Color('#000000'),
-    emissiveIntensity: options.isEnemy ? 0.34 : 0,
+    roughness: options.isEnemy ? 0.68 : 0.78,
+    metalness: options.isEnemy ? 0.16 : 0.08,
+    emissive: new THREE.Color('#000000'),
+    emissiveIntensity: 0,
   });
 
   const vestMat = new THREE.MeshStandardMaterial({
     color: vestHex,
     bumpMap: bundle?.clothBumpTex ?? null,
     bumpScale: 0.012,
-    roughness: 0.42,
-    metalness: 0.44,
-    emissive: options.isEnemy ? new THREE.Color('#4f121b') : new THREE.Color('#000000'),
-    emissiveIntensity: options.isEnemy ? 0.38 : 0,
+    roughness: 0.38,
+    metalness: 0.52,
+    emissive: options.isEnemy ? new THREE.Color('#2c0c12') : new THREE.Color('#000000'),
+    emissiveIntensity: options.isEnemy ? 0.22 : 0,
   });
 
   const pantsMat = new THREE.MeshStandardMaterial({
@@ -973,6 +1001,27 @@ export function buildHumanCharacter(options: {
       hipPouch.position.set(side * 0.175, 0.02, 0.03);
       hips.add(hipPouch);
     }
+
+    // Gender-tailored animated cloth elements: split hip sash / tactical scarf-cape for Valkyra & Nyx!
+    if (op.id === 'nyx') {
+      for (const side of [-1, 1]) {
+        const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.56, 0.018), vestMat);
+        scarf.position.set(side * 0.075, 0.24, -0.142);
+        scarf.rotation.x = 0.18;
+        scarf.rotation.z = side * 0.08;
+        spine.add(scarf);
+        coatTails.push(scarf);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        const sash = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.40, 0.018), jacketMat);
+        sash.position.set(side * 0.118, -0.18, -0.105);
+        sash.rotation.x = 0.14;
+        sash.rotation.z = side * 0.10;
+        hips.add(sash);
+        coatTails.push(sash);
+      }
+    }
   } else if (arch === 'biomech_exo') {
     // Viktor: Titanium Exosuit Chassis + Glowing Arc Chest Reactor Core + Dorsal Spine Thruster!
     const exoShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.29), armorMetalMat);
@@ -1181,6 +1230,32 @@ export function buildHumanCharacter(options: {
   );
   head.position.set(0, 0.60, 0.01);
   spine.add(head);
+
+  // Armored PMC Ballistic Helmet, NVG Mount & Tactical Goggles for Enemies (Crisp Soldier Silhouette!)
+  if (options.isEnemy) {
+    const helmetShell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.116, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+      vestMat,
+    );
+    helmetShell.position.set(0, 0.146, -0.004);
+    head.add(helmetShell);
+
+    const nvgMount = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.032, 0.024), armorMetalMat);
+    nvgMount.position.set(0, 0.214, 0.106);
+    head.add(nvgMount);
+
+    const gogglesFrame = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.044, 0.046), armorMetalMat);
+    gogglesFrame.position.set(0, 0.136, 0.096);
+    head.add(gogglesFrame);
+
+    const gogglesLens = new THREE.Mesh(new THREE.BoxGeometry(0.128, 0.028, 0.014), glowMat);
+    gogglesLens.position.set(0, 0.136, 0.116);
+    head.add(gogglesLens);
+
+    const iffPatch = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.022, 0.012), glowMat);
+    iffPatch.position.set(0, 0.42, 0.155);
+    spine.add(iffPatch);
+  }
 
   // --- ARTICULATED ARMS WITH SCULPTED PALM & 5 INDIVIDUAL FINGERS (LEFT & RIGHT) ---
   const shoulderX = chestW * 0.56 + 0.03;
@@ -1476,19 +1551,22 @@ export function buildHumanCharacter(options: {
 
     weaponRig.setMuzzleFlash(pose.muzzleFlash);
 
-    // Secondary physics motion: flowing hair, ponytail, coat tails, levitating halos, reactor ring!
-    const windSpeed = 1 + Math.min(2.5, pose.speed * 0.25);
+    // Secondary cloth & hair physics: layered wind ripple, velocity lag, bounce & turn sway!
+    const windSpeed = 1 + Math.min(2.6, pose.speed * 0.28);
+    const speedLift = Math.min(0.58, pose.speed * 0.052);
     hairRibbons.forEach((ribbon, idx) => {
-      ribbon.rotation.x = 0.14 + Math.sin(t * 2.8 * windSpeed + idx * 0.85) * 0.11 + Math.min(0.45, pose.speed * 0.04);
-      ribbon.rotation.z = Math.cos(t * 2.1 * windSpeed + idx * 1.1) * 0.08;
+      ribbon.rotation.x = 0.14 + Math.sin(t * 2.9 * windSpeed + idx * 0.85) * 0.12 + speedLift * 0.85;
+      ribbon.rotation.z = Math.cos(t * 2.2 * windSpeed + idx * 1.1) * (0.09 + Math.min(0.08, pose.speed * 0.01));
     });
     if (ponytailUpper && ponytailLower) {
-      ponytailUpper.rotation.x = 0.18 + Math.min(0.55, pose.speed * 0.05) + Math.sin(t * 3.4 * windSpeed) * 0.08;
-      ponytailUpper.rotation.z = Math.sin(t * 2.3 * windSpeed) * 0.11;
-      ponytailLower.rotation.x = 0.12 + Math.sin(t * 3.8 * windSpeed - 0.8) * 0.12;
+      ponytailUpper.rotation.x = 0.18 + speedLift + Math.sin(t * 3.6 * windSpeed) * 0.10;
+      ponytailUpper.rotation.z = Math.sin(t * 2.4 * windSpeed) * (0.12 + Math.min(0.08, pose.speed * 0.012));
+      ponytailLower.rotation.x = 0.14 + speedLift * 0.42 + Math.sin(t * 4.1 * windSpeed - 0.85) * 0.15;
     }
     coatTails.forEach((tail, idx) => {
-      tail.rotation.x = 0.14 + Math.min(0.5, pose.speed * 0.045) + Math.sin(t * 2.6 + idx * 1.4) * 0.06;
+      const phase = t * (2.6 + Math.min(3.5, pose.speed * 0.35)) + idx * 1.45;
+      tail.rotation.x = 0.14 + speedLift * 0.92 + Math.sin(phase) * (0.075 + Math.min(0.08, pose.speed * 0.01));
+      tail.rotation.z = Math.cos(phase * 0.72) * (0.045 + Math.min(0.06, pose.speed * 0.008));
     });
     arcaneHalos.forEach((halo, idx) => {
       halo.position.y = 0.58 + Math.sin(t * 2.4 + idx * Math.PI) * 0.055;

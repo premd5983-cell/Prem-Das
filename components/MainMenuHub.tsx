@@ -12,12 +12,9 @@ import {
   Volume2,
   VolumeX,
   Trophy,
-  LogIn,
-  LogOut,
   Shield,
   Play,
   X,
-  User,
   Plus,
   Search,
   ExternalLink,
@@ -25,18 +22,11 @@ import {
   Check,
   Maximize2,
   Bike,
-  Keyboard,
   Flame,
-  Share2,
-  MessageCircle,
   Eye,
-  Sliders,
-  Monitor,
-  Languages,
   Coins,
   RotateCw,
   Bot,
-  Download,
   Sun,
   Moon,
   Music,
@@ -46,19 +36,12 @@ import {
   Swords,
   PartyPopper,
   PawPrint,
-  Smartphone,
-  Laptop,
+  User,
   Users,
   Sparkles,
   ShoppingCart,
   SlidersHorizontal,
   Backpack,
-  Mic,
-  MicOff,
-  PhoneCall,
-  PhoneOff,
-  UserPlus,
-  Send,
   ZoomIn,
   ZoomOut,
   ChevronRight,
@@ -69,14 +52,12 @@ import {
   BACKPACKS,
   BackpackId,
   BOOSTER_LIST,
-  BotDifficulty,
   DROP_ZONE_LIST,
   DropZoneId,
   EMOTE_LIST,
   EmoteId,
   GameMode,
   GameSettings,
-  GraphicsQualityTier,
   GRENADE_LIST,
   IMPLANT_LIST,
   IMPLANTS,
@@ -120,10 +101,12 @@ import {
 import dynamic from 'next/dynamic';
 import { IronReignLogo } from './IronReignLogo';
 import { StoreCartModal, type StoreCategory } from './StoreCartModal';
-import { PWAInstallButton } from './PWAInstallButton';
+import { SquadFriendsDrawer } from './SquadFriendsDrawer';
+import type { SettingsCategory } from './ProfileSettingsModal';
+import { LOBBY_CAMERA_PRESETS, type LobbyCameraPresetId } from '@/lib/world/combatFeedback';
 
-const ProfilePanel = dynamic(
-  () => import('./ProfilePanel').then((m) => m.ProfilePanel),
+const ProfileSettingsModal = dynamic(
+  () => import('./ProfileSettingsModal').then((m) => m.ProfileSettingsModal),
   { ssr: false },
 );
 
@@ -149,8 +132,6 @@ interface IntelResult {
   summary: string;
   sources: Array<{ title: string; uri: string }>;
 }
-
-type SettingsCategory = 'gameplay' | 'graphics' | 'audio' | 'controls' | 'account' | 'app';
 
 const NAV_TRANSLATIONS: Record<
   AppLanguage,
@@ -366,6 +347,8 @@ interface MainMenuHubProps {
   onToggleShowcaseAutoRotate: () => void;
   onZoomShowcase?: (delta: number) => void;
   onResetShowcaseView: () => void;
+  lobbyCameraPreset?: LobbyCameraPresetId;
+  onSelectLobbyCameraPreset?: (presetId: LobbyCameraPresetId) => void;
 }
 
 const OBSIDIAN_PANEL =
@@ -455,16 +438,13 @@ function CircularEmoteWheel({
 
 const PET_STATS_META: Record<PetId, { agility: number; aura: number; stealth: number }> = {
   none: { agility: 0, aura: 0, stealth: 0 },
-  cat: { agility: 90, aura: 68, stealth: 98 },
-  lion: { agility: 85, aura: 94, stealth: 70 },
-  dragon: { agility: 94, aura: 99, stealth: 64 },
-  unicorn: { agility: 92, aura: 97, stealth: 78 },
-  phoenix: { agility: 96, aura: 100, stealth: 72 },
-  dog: { agility: 86, aura: 82, stealth: 80 },
-  wolf: { agility: 91, aura: 88, stealth: 86 },
-  fox: { agility: 93, aura: 84, stealth: 95 },
-  rabbit: { agility: 98, aura: 74, stealth: 92 },
-  tiger: { agility: 92, aura: 90, stealth: 94 },
+  dragon: { agility: 94, aura: 99, stealth: 68 },
+  phoenix: { agility: 90, aura: 88, stealth: 82 },
+  lion: { agility: 92, aura: 98, stealth: 76 },
+  kappa: { agility: 86, aura: 94, stealth: 90 },
+  snake: { agility: 95, aura: 91, stealth: 97 },
+  butterfly: { agility: 98, aura: 96, stealth: 94 },
+  eagle: { agility: 99, aura: 97, stealth: 88 },
 };
 
 const BACKPACK_STATS_META: Record<BackpackId, { capacity: number; armor: number; mobility: number }> = {
@@ -575,6 +555,8 @@ export function MainMenuHub({
   onToggleShowcaseAutoRotate,
   onZoomShowcase,
   onResetShowcaseView,
+  lobbyCameraPreset = 'hero',
+  onSelectLobbyCameraPreset,
 }: MainMenuHubProps) {
   const [showProfilePanel, setShowProfilePanel] = useState(false);
   const [profilePanelTab, setProfilePanelTab] = useState<'profile' | 'settings' | 'ranks'>('profile');
@@ -626,7 +608,7 @@ export function MainMenuHub({
 
   const filteredPets = useMemo(() => {
     if (petFilter === 'all') return PET_LIST;
-    return PET_LIST.filter((p) => p.category === petFilter || p.id === 'none');
+    return PET_LIST.filter((p) => p.category === petFilter);
   }, [petFilter]);
 
   const handleToggleTimeOfDay = () => {
@@ -994,543 +976,57 @@ export function MainMenuHub({
         >
           <AnimatePresence>
             {showTeammatesDrawer && (
-              <motion.aside
-                initial={{ opacity: 0, x: 24, scale: 0.97 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 24, scale: 0.97 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-                data-testid="teammates-drawer"
-                className={`${OBSIDIAN_PANEL} max-h-[76vh] w-[min(82vw,310px)] overflow-y-auto p-3.5 space-y-3`}
-              >
-                <div className="flex items-center justify-between border-b border-white/14 pb-2">
-                  <div>
-                    <div className="flex items-center gap-1.5 font-mono text-[9px] tracking-[0.16em] uppercase">
-                      <span className={`h-2 w-2 rounded-full ${mpConnected ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                      <span className={mpConnected ? 'text-emerald-300' : 'text-amber-300'}>
-                        {mpConnected ? `SQUAD READY${pingMs !== null ? ` · ${pingMs}ms` : ''}` : 'CONNECTING'}
-                      </span>
-                    </div>
-                    <h3 className="font-display text-xl font-extrabold tracking-wider text-white uppercase leading-tight">
-                      SQUAD &amp; FRIENDS
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowTeammatesDrawer(false)}
-                    aria-label="Close squad panel"
-                    className="rounded-lg border border-white/15 bg-white/10 p-1.5 text-slate-200 hover:bg-white/20 cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1 rounded-lg border border-white/14 bg-black/45 p-1">
-                  <button
-                    type="button"
-                    data-testid="squad-tab-room"
-                    onClick={() => setSquadDrawerTab('room')}
-                    className={`rounded-md py-1 font-mono text-[9px] font-bold uppercase cursor-pointer ${
-                      squadDrawerTab === 'room'
-                        ? 'bg-[#f5b027]/25 text-[#fef3c7] border border-[#fde68a]/60'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    ROOM
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="squad-tab-friends"
-                    onClick={() => setSquadDrawerTab('friends')}
-                    className={`relative rounded-md py-1 font-mono text-[9px] font-bold uppercase cursor-pointer ${
-                      squadDrawerTab === 'friends'
-                        ? 'bg-cyan-500/25 text-cyan-100 border border-cyan-300/60'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    FRIENDS ({friends.length})
-                    {pendingSocialCount > 0 && (
-                      <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[8px] font-black text-white">
-                        {pendingSocialCount}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {squadDrawerTab === 'room' ? (
-                  <div className="space-y-2.5">
-                    {mpError && (
-                      <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-400/50 bg-rose-950/60 px-2.5 py-1.5 font-mono text-[10px] text-rose-200">
-                        <span>{mpError}</span>
-                        {onClearMpError && (
-                          <button type="button" onClick={onClearMpError} className="text-rose-100 hover:text-white cursor-pointer">
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="create-coop-room-btn"
-                        onClick={() => onCreateRoom('coop')}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-[#fde68a]/70 bg-[#f5b027]/22 px-2.5 py-2 font-mono text-[10px] font-bold text-[#fef3c7] uppercase transition hover:bg-[#f5b027]/35 cursor-pointer"
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        CREATE CO-OP
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="create-1v1-room-btn"
-                        onClick={() => onCreateRoom('1v1')}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-cyan-300/65 bg-cyan-500/20 px-2.5 py-2 font-mono text-[10px] font-bold text-cyan-100 uppercase transition hover:bg-cyan-500/35 cursor-pointer"
-                      >
-                        <Swords className="h-3.5 w-3.5" />
-                        CREATE 1v1
-                      </button>
-                    </div>
-
-                    {roomCode && (
-                      <div
-                        data-testid="active-room-card"
-                        className="rounded-lg border border-[#fde68a]/50 bg-[#f5b027]/10 p-2.5 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-mono text-[8px] tracking-[0.16em] text-[#fde68a] uppercase">
-                              {roomMode === '1v1' ? '1v1 DUEL' : 'CO-OP SQUAD'} · {roomPlayers.length}/{roomMode === '1v1' ? 2 : 4}
-                            </div>
-                            <div
-                              data-testid="active-room-code"
-                              className="font-display text-2xl font-black tracking-[0.22em] text-white leading-none"
-                            >
-                              {roomCode}
-                            </div>
-                            {copiedCode && (
-                              <div className="font-mono text-[8px] font-bold tracking-[0.12em] text-emerald-300 uppercase">
-                                Code copied · share with squad
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={handleCopyRoomCode}
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer transition ${
-                                copiedCode
-                                  ? 'border-emerald-400/75 bg-emerald-500/20 text-emerald-100'
-                                  : 'border-white/25 bg-black/45 text-white hover:border-[#fde68a]'
-                              }`}
-                            >
-                              {copiedCode ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-                              {copiedCode ? 'COPIED' : 'CODE'}
-                            </button>
-                            {onLeaveRoom && (
-                              <button
-                                type="button"
-                                data-testid="leave-room-btn"
-                                onClick={onLeaveRoom}
-                                title="Leave Room"
-                                className="rounded-md border border-rose-400/45 bg-rose-500/20 p-1.5 text-rose-100 hover:bg-rose-500/35 cursor-pointer"
-                              >
-                                <LogOut className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {roomPlayers.length > 0 && (
-                          <div className="space-y-1 border-t border-white/10 pt-1.5">
-                            {roomPlayers.map((pl) => {
-                              const isSelf = pl.id === localMpPlayerId;
-                              const isHost = pl.id === roomHostId;
-                              const voicePeer = voiceState.peers.find((vp) => vp.peerId === pl.id);
-                              const speaking = isSelf ? voiceState.localSpeaking : Boolean(voicePeer?.speaking);
-                              const isReady = pl.ready || isHost;
-                              return (
-                                <div
-                                  key={pl.id}
-                                  className={`flex items-center justify-between rounded-md border px-2 py-1 font-mono text-[9px] uppercase transition ${
-                                    speaking
-                                      ? 'border-emerald-300/80 bg-emerald-500/18 text-emerald-50'
-                                      : 'border-white/12 bg-black/45 text-slate-100'
-                                  }`}
-                                >
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className={`h-2 w-2 shrink-0 rounded-full ${
-                                        speaking
-                                          ? 'bg-emerald-300 shadow-[0_0_8px_#6ee7b7]'
-                                          : isReady
-                                            ? 'bg-emerald-400'
-                                            : 'bg-amber-400'
-                                      }`}
-                                    />
-                                    <span className="truncate font-bold">{pl.name}</span>
-                                    {isSelf && <span className="text-[8px] text-cyan-300">(YOU)</span>}
-                                    {isHost && <span className="text-[8px] text-[#fde68a]">(HOST)</span>}
-                                    {speaking && <span className="text-[7px] font-bold text-emerald-300">LIVE</span>}
-                                  </div>
-                                  <div className="flex items-center gap-1.5">
-                                    {voicePeer && !isSelf && (
-                                      <button
-                                        type="button"
-                                        onClick={() => onTogglePeerMute(pl.id)}
-                                        title={voicePeer.mutedLocally ? 'Unmute Teammate' : 'Mute Teammate'}
-                                        className="rounded bg-white/10 p-0.5 text-slate-200 hover:bg-white/20 cursor-pointer"
-                                      >
-                                        {voicePeer.mutedLocally ? (
-                                          <VolumeX className="h-3 w-3 text-rose-300" />
-                                        ) : (
-                                          <Volume2 className="h-3 w-3 text-emerald-300" />
-                                        )}
-                                      </button>
-                                    )}
-                                    <span
-                                      className={`rounded border px-1.5 py-0.5 text-[7px] font-bold tracking-wider ${
-                                        isReady
-                                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
-                                          : 'border-amber-400/45 bg-amber-500/15 text-amber-200'
-                                      }`}
-                                    >
-                                      {isReady ? 'READY' : 'WAIT'}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-
-                        <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                          {onToggleReady && (
-                            <button
-                              type="button"
-                              data-testid="room-ready-btn"
-                              onClick={onToggleReady}
-                              className={`rounded-md border py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer ${
-                                localReady
-                                  ? 'border-emerald-300 bg-emerald-500/25 text-emerald-100'
-                                  : 'border-white/20 bg-black/45 text-slate-200 hover:border-[#fde68a]'
-                              }`}
-                            >
-                              {localReady ? 'READY ✓' : 'SET READY'}
-                            </button>
-                          )}
-                          {isRoomHost && onStartRoomMatch ? (
-                            <button
-                              type="button"
-                              data-testid="room-start-match-btn"
-                              onClick={onStartRoomMatch}
-                              className="rounded-md border border-[#fde68a] bg-[#f5b027] py-1.5 font-mono text-[9px] font-black text-black uppercase hover:brightness-105 cursor-pointer"
-                            >
-                              START SQUAD
-                            </button>
-                          ) : (
-                            <div className="flex items-center justify-center rounded-md border border-white/12 bg-black/35 font-mono text-[8px] text-slate-300 uppercase">
-                              HOST STARTS
-                            </div>
-                          )}
-                        </div>
-
-                        <div
-                          data-testid="squad-voice-panel"
-                          className="rounded-md border border-cyan-300/35 bg-cyan-950/35 p-2 space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1 font-mono text-[9px] font-bold text-cyan-200 uppercase">
-                              {voiceState.joined ? (
-                                <Mic className={`h-3.5 w-3.5 ${voiceState.localSpeaking ? 'text-emerald-300' : 'text-cyan-300'}`} />
-                              ) : (
-                                <MicOff className="h-3.5 w-3.5 text-slate-400" />
-                              )}
-                              VOICE {voiceState.joined ? `(${voiceState.peers.length + 1})` : 'OFF'}
-                            </span>
-                            <div className="flex items-center gap-1">
-                              {voiceState.joined ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    data-testid="voice-mute-btn"
-                                    onClick={onToggleMicMute}
-                                    className={`rounded border px-2 py-0.5 font-mono text-[8px] font-bold uppercase cursor-pointer ${
-                                      voiceState.micMuted
-                                        ? 'border-rose-400/60 bg-rose-500/25 text-rose-100'
-                                        : 'border-emerald-300/60 bg-emerald-500/20 text-emerald-100'
-                                    }`}
-                                  >
-                                    {voiceState.micMuted ? 'MUTED' : 'MIC ON'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    data-testid="voice-leave-btn"
-                                    onClick={onLeaveVoice}
-                                    className="rounded border border-rose-400/50 bg-rose-500/20 p-1 text-rose-100 hover:bg-rose-500/35 cursor-pointer"
-                                    title="Leave Voice Chat"
-                                  >
-                                    <PhoneOff className="h-3 w-3" />
-                                  </button>
-                                </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  data-testid="voice-join-btn"
-                                  onClick={onJoinVoice}
-                                  className="inline-flex items-center gap-1 rounded border border-cyan-300/65 bg-cyan-500/25 px-2 py-0.5 font-mono text-[8px] font-bold text-cyan-100 uppercase hover:bg-cyan-500/40 cursor-pointer"
-                                >
-                                  <PhoneCall className="h-3 w-3" />
-                                  JOIN
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          {voiceState.error && <div className="font-mono text-[8px] text-rose-300">{voiceState.error}</div>}
-                        </div>
-                      </div>
-                    )}
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (joinCodeInput.trim().length >= 3) {
-                          onJoinRoom(joinCodeInput.trim().toUpperCase(), mode === '1v1' ? '1v1' : 'coop');
-                        }
-                      }}
-                      className="flex gap-1.5"
-                    >
-                      <input
-                        type="text"
-                        maxLength={6}
-                        value={joinCodeInput}
-                        onChange={(e) => onJoinCodeInputChange(e.target.value.toUpperCase())}
-                        placeholder="ENTER ROOM CODE"
-                        data-testid="join-room-code-input"
-                        className="flex-1 rounded-lg border border-white/18 bg-black/50 px-2.5 py-1.5 font-mono text-[10px] uppercase text-white placeholder:text-slate-400 focus:border-[#fde68a] focus:outline-none"
-                      />
-                      <button
-                        type="submit"
-                        data-testid="join-room-submit-btn"
-                        className="rounded-lg border border-white/25 bg-white/15 px-3 py-1.5 font-mono text-[10px] font-bold text-white uppercase hover:bg-white/25 cursor-pointer"
-                      >
-                        JOIN
-                      </button>
-                    </form>
-
-                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-                      <a
-                        href={whatsappHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid="whatsapp-share-btn"
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300/75 bg-emerald-500/28 px-2.5 py-2 font-mono text-[9px] font-bold text-emerald-50 uppercase transition hover:bg-emerald-500/42"
-                      >
-                        <MessageCircle className="h-3.5 w-3.5" />
-                        WHATSAPP
-                      </a>
-                      <button
-                        type="button"
-                        onClick={handleCopyInvite}
-                        className="flex items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-black/45 px-2.5 py-2 font-mono text-[9px] font-bold text-slate-100 uppercase hover:border-[#fde68a]/60 cursor-pointer"
-                      >
-                        {copiedInvite ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copiedInvite ? 'COPIED' : 'COPY LINK'}
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div data-testid="friends-social-panel" className="space-y-2.5">
-                    {!signedInUser ? (
-                      <div className="rounded-lg border border-[#fde68a]/35 bg-[#f5b027]/10 p-3 text-center space-y-2">
-                        <p className="font-mono text-[10px] text-slate-200">
-                          Sign in with Google to add friends, see online status, and send instant squad invites.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={onSignInGoogle}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#fde68a]/70 bg-[#f5b027]/25 px-3 py-1.5 font-mono text-[10px] font-bold text-[#fef3c7] uppercase hover:bg-[#f5b027]/40 cursor-pointer"
-                        >
-                          <LogIn className="h-3.5 w-3.5" />
-                          SIGN IN WITH GOOGLE
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            onSearchFriends(friendSearchInput);
-                          }}
-                          className="flex gap-1.5"
-                        >
-                          <input
-                            type="text"
-                            value={friendSearchInput}
-                            onChange={(e) => setFriendSearchInput(e.target.value)}
-                            placeholder="SEARCH CALLSIGN..."
-                            data-testid="friend-search-input"
-                            className="min-w-0 flex-1 rounded-lg border border-white/18 bg-black/45 px-2.5 py-1.5 font-mono text-[10px] text-white placeholder:text-slate-400 focus:border-cyan-300 focus:outline-none"
-                          />
-                          <button
-                            type="submit"
-                            className="rounded-lg border border-cyan-300/50 bg-cyan-500/20 px-2.5 py-1.5 font-mono text-[9px] font-bold text-cyan-100 uppercase hover:bg-cyan-500/35 cursor-pointer"
-                          >
-                            <Search className="h-3.5 w-3.5" />
-                          </button>
-                        </form>
-
-                        {socialNotice && (
-                          <div className="rounded-md border border-cyan-300/35 bg-cyan-500/15 px-2.5 py-1 font-mono text-[9px] text-cyan-100">
-                            {socialNotice}
-                          </div>
-                        )}
-
-                        {friendSearchResults.length > 0 && (
-                          <div className="space-y-1 rounded-lg border border-white/12 bg-black/35 p-2">
-                            <div className="font-mono text-[8px] text-cyan-200 uppercase">SEARCH RESULTS</div>
-                            {friendSearchResults.map((u) => (
-                              <div
-                                key={u.uid}
-                                className="flex items-center justify-between gap-2 rounded bg-black/45 px-2 py-1 font-mono text-[9px]"
-                              >
-                                <span className="truncate font-bold text-white uppercase">
-                                  {u.callsign} · LV.{u.level}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onSendFriendRequest(u.uid, u.callsign)}
-                                  className="inline-flex items-center gap-1 rounded bg-emerald-500/25 px-2 py-0.5 text-[8px] font-bold text-emerald-100 uppercase hover:bg-emerald-500/40 cursor-pointer"
-                                >
-                                  <UserPlus className="h-3 w-3" />
-                                  ADD
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {incomingSquadInvites.length > 0 && (
-                          <div className="space-y-1 rounded-lg border border-[#fde68a]/45 bg-[#f5b027]/12 p-2">
-                            <div className="font-mono text-[8px] font-bold text-[#fde68a] uppercase">
-                              SQUAD INVITES ({incomingSquadInvites.length})
-                            </div>
-                            {incomingSquadInvites.map((inv) => (
-                              <div
-                                key={inv.id}
-                                className="flex items-center justify-between gap-2 rounded bg-black/45 px-2 py-1.5 font-mono text-[9px]"
-                              >
-                                <div className="min-w-0">
-                                  <div className="truncate font-bold text-white uppercase">{inv.fromCallsign}</div>
-                                  <div className="text-[8px] text-amber-200 uppercase">
-                                    ROOM {inv.roomCode} · {inv.mode}
-                                  </div>
-                                </div>
-                                <div className="flex gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => onRespondSquadInvite(inv, true)}
-                                    className="rounded bg-emerald-400 px-2 py-0.5 text-[8px] font-black text-black uppercase cursor-pointer"
-                                  >
-                                    JOIN
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onRespondSquadInvite(inv, false)}
-                                    className="rounded bg-white/15 px-1.5 py-0.5 text-[8px] text-slate-200 uppercase cursor-pointer"
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        {incomingFriendRequests.length > 0 && (
-                          <div className="space-y-1 rounded-lg border border-cyan-300/35 bg-cyan-500/10 p-2">
-                            <div className="font-mono text-[8px] font-bold text-cyan-200 uppercase">
-                              FRIEND REQUESTS ({incomingFriendRequests.length})
-                            </div>
-                            {incomingFriendRequests.map((req) => (
-                              <div
-                                key={req.id}
-                                className="flex items-center justify-between gap-2 rounded bg-black/45 px-2 py-1 font-mono text-[9px]"
-                              >
-                                <span className="truncate font-bold text-white uppercase">{req.fromCallsign}</span>
-                                <div className="flex gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => onRespondFriendRequest(req, true)}
-                                    className="rounded bg-emerald-400 px-2 py-0.5 text-[8px] font-black text-black uppercase cursor-pointer"
-                                  >
-                                    ACCEPT
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onRespondFriendRequest(req, false)}
-                                    className="rounded bg-white/15 px-1.5 py-0.5 text-[8px] text-slate-200 uppercase cursor-pointer"
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="space-y-1 rounded-lg border border-white/12 bg-black/32 p-2">
-                          <div className="font-mono text-[8px] text-slate-300 uppercase">
-                            MY FRIENDS ({friends.length})
-                          </div>
-                          {friends.length === 0 ? (
-                            <div className="font-mono text-[9px] text-slate-400">
-                              No friends yet. Search a callsign above to squad up.
-                            </div>
-                          ) : (
-                            <div className="max-h-36 space-y-1 overflow-y-auto">
-                              {friends.map((f) => (
-                                <div
-                                  key={f.friendshipId}
-                                  className="flex items-center justify-between gap-1.5 rounded border border-white/10 bg-black/45 px-2 py-1.5 font-mono text-[9px]"
-                                >
-                                  <div className="flex items-center gap-1.5 min-w-0">
-                                    <span
-                                      className={`h-2 w-2 shrink-0 rounded-full ${f.online ? 'bg-emerald-400' : 'bg-slate-500'}`}
-                                    />
-                                    <div className="min-w-0">
-                                      <div className="truncate font-bold text-white uppercase">{f.friendCallsign}</div>
-                                      <div className="text-[7px] text-slate-400 uppercase">
-                                        {f.online ? (f.activeRoomCode ? `IN ROOM ${f.activeRoomCode}` : 'ONLINE') : 'OFFLINE'}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => onInviteFriendToRoom(f.friendUid)}
-                                      className="inline-flex items-center gap-1 rounded bg-[#f5b027]/25 border border-[#fde68a]/50 px-1.5 py-0.5 text-[8px] font-bold text-[#fef3c7] uppercase hover:bg-[#f5b027]/40 cursor-pointer"
-                                    >
-                                      <Send className="h-2.5 w-2.5" />
-                                      INVITE
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => onRemoveFriend(f.friendshipId)}
-                                      title="Remove Friend"
-                                      className="rounded bg-white/10 p-0.5 text-slate-400 hover:text-rose-300 cursor-pointer"
-                                    >
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-              </motion.aside>
+              <SquadFriendsDrawer
+                panelClassName={OBSIDIAN_PANEL}
+                mode={mode}
+                mpConnected={mpConnected}
+                pingMs={pingMs}
+                mpError={mpError}
+                onClearMpError={onClearMpError}
+                squadDrawerTab={squadDrawerTab}
+                onSquadDrawerTabChange={setSquadDrawerTab}
+                pendingSocialCount={pendingSocialCount}
+                roomCode={roomCode}
+                roomMode={roomMode}
+                roomHostId={roomHostId}
+                localMpPlayerId={localMpPlayerId}
+                localReady={localReady}
+                roomPlayers={roomPlayers}
+                isRoomHost={isRoomHost}
+                copiedCode={copiedCode}
+                copiedInvite={copiedInvite}
+                whatsappHref={whatsappHref}
+                joinCodeInput={joinCodeInput}
+                onJoinCodeInputChange={onJoinCodeInputChange}
+                onCreateRoom={onCreateRoom}
+                onJoinRoom={onJoinRoom}
+                onLeaveRoom={onLeaveRoom}
+                onToggleReady={onToggleReady}
+                onStartRoomMatch={onStartRoomMatch}
+                onCopyRoomCode={handleCopyRoomCode}
+                onCopyInvite={handleCopyInvite}
+                voiceState={voiceState}
+                onJoinVoice={onJoinVoice}
+                onLeaveVoice={onLeaveVoice}
+                onToggleMicMute={onToggleMicMute}
+                onTogglePeerMute={onTogglePeerMute}
+                signedInUser={signedInUser}
+                onSignInGoogle={onSignInGoogle}
+                friendSearchInput={friendSearchInput}
+                onFriendSearchInputChange={setFriendSearchInput}
+                onSearchFriends={onSearchFriends}
+                socialNotice={socialNotice}
+                friendSearchResults={friendSearchResults}
+                incomingSquadInvites={incomingSquadInvites}
+                incomingFriendRequests={incomingFriendRequests}
+                friends={friends}
+                onSendFriendRequest={onSendFriendRequest}
+                onRespondFriendRequest={onRespondFriendRequest}
+                onRemoveFriend={onRemoveFriend}
+                onInviteFriendToRoom={onInviteFriendToRoom}
+                onRespondSquadInvite={onRespondSquadInvite}
+                onClose={() => setShowTeammatesDrawer(false)}
+              />
             )}
           </AnimatePresence>
 
@@ -2586,6 +2082,32 @@ export function MainMenuHub({
                 </button>
               )}
 
+              {onSelectLobbyCameraPreset && (
+                <div
+                  data-testid="lobby-camera-presets"
+                  className="flex items-center gap-0.5 rounded-md border border-white/18 bg-black/50 p-0.5"
+                >
+                  {LOBBY_CAMERA_PRESETS.map((preset) => {
+                    const active = lobbyCameraPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        data-testid={`camera-preset-${preset.id}`}
+                        onClick={() => onSelectLobbyCameraPreset(preset.id)}
+                        className={`h-7 rounded px-1.5 sm:px-2 font-mono text-[7.5px] sm:text-[8px] font-bold tracking-wider uppercase transition cursor-pointer ${
+                          active
+                            ? 'bg-cyan-400/30 text-cyan-100 border border-cyan-300/60'
+                            : 'text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               {onZoomShowcase && (
                 <>
                   <button
@@ -2651,724 +2173,47 @@ export function MainMenuHub({
       {/* UNIFIED PROFILE, SETTINGS & GLOBAL RANKS MODAL */}
       <AnimatePresence>
         {showProfilePanel && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Operative Profile and Settings"
-            data-testid="profile-settings-modal"
-            className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3 sm:p-4"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className={`${OBSIDIAN_PANEL} max-h-[88vh] w-full max-w-2xl overflow-y-auto p-4 sm:p-5 space-y-4`}
-            >
-              <div className="flex items-center justify-between border-b border-white/15 pb-3">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/30 font-display text-sm font-black text-white"
-                    style={{
-                      background: `linear-gradient(135deg, ${currentOp.visual.accentGlowHex}66, rgba(10,14,22,0.92))`,
-                    }}
-                  >
-                    {currentOp.firstName.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div>
-                    <div className="font-mono text-[9px] tracking-[0.2em] uppercase" style={{ color: rankInfo.tier.color }}>
-                      LV.{rankInfo.level} · {rankInfo.tier.name}
-                    </div>
-                    <h2 className="font-display text-2xl sm:text-3xl font-black tracking-wider text-white uppercase leading-none">
-                      {playerName}
-                    </h2>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowProfilePanel(false)}
-                  aria-label="Close Profile Panel"
-                  className="rounded-lg border border-white/15 bg-white/10 p-2 text-white hover:bg-white/20 cursor-pointer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-white/14 bg-black/40 p-1">
-                <button
-                  type="button"
-                  data-testid="profile-tab-profile"
-                  onClick={() => setProfilePanelTab('profile')}
-                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
-                    profilePanelTab === 'profile'
-                      ? 'bg-[#f5b027]/25 text-[#fef3c7] border border-[#fde68a]/60'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <User className="h-3.5 w-3.5" />
-                  PROFILE
-                </button>
-                <button
-                  type="button"
-                  data-testid="profile-tab-settings"
-                  onClick={() => setProfilePanelTab('settings')}
-                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
-                    profilePanelTab === 'settings'
-                      ? 'bg-[#f5b027]/25 text-[#fef3c7] border border-[#fde68a]/60'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Settings className="h-3.5 w-3.5" />
-                  SETTINGS
-                </button>
-                <button
-                  type="button"
-                  data-testid="profile-tab-ranks"
-                  onClick={() => {
-                    setProfilePanelTab('ranks');
-                    onRefreshLeaderboard();
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-md py-1.5 font-mono text-[10px] font-bold uppercase cursor-pointer ${
-                    profilePanelTab === 'ranks'
-                      ? 'bg-[#f5b027]/25 text-[#fef3c7] border border-[#fde68a]/60'
-                      : 'text-slate-300 hover:text-white'
-                  }`}
-                >
-                  <Trophy className="h-3.5 w-3.5" />
-                  RANKS
-                </button>
-              </div>
-
-              {profilePanelTab === 'profile' && (
-                <ProfilePanel
-                  playerName={playerName}
-                  onPlayerNameChange={onPlayerNameChange}
-                  profile={profile}
-                  onProfileChange={onProfileChange}
-                  operatorId={operatorId}
-                  weaponId={weaponId}
-                  vehicleId={vehicleId}
-                  petId={petId}
-                  totalKills={cloudProfile?.totalKills ?? 0}
-                  totalHeadshots={cloudProfile?.totalHeadshots ?? 0}
-                  totalWins={cloudProfile?.totalWins ?? 0}
-                  matchesPlayed={cloudProfile?.matchesPlayed ?? 0}
-                  rankLevel={rankInfo.level}
-                  rankTierName={rankInfo.tier.name}
-                  rankColor={rankInfo.tier.color}
-                  rankProgressPct={rankInfo.progressPct}
-                  signedInEmail={signedInUser?.email ?? null}
-                  onSignInGoogle={onSignInGoogle}
-                />
-              )}
-
-              {profilePanelTab === 'settings' && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 rounded-lg border border-white/12 bg-black/40 p-1">
-                    {(
-                      [
-                        { id: 'gameplay', label: 'GAMEPLAY' },
-                        { id: 'graphics', label: 'GRAPHICS' },
-                        { id: 'audio', label: 'AUDIO' },
-                        { id: 'controls', label: 'CONTROLS' },
-                        { id: 'account', label: 'ACCOUNT' },
-                        { id: 'app', label: 'SHARE' },
-                      ] as Array<{ id: SettingsCategory; label: string }>
-                    ).map((cat) => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        data-testid={`settings-cat-${cat.id}`}
-                        onClick={() => setSettingsCategory(cat.id)}
-                        className={`rounded-md py-1.5 font-mono text-[9px] font-bold uppercase cursor-pointer ${
-                          settingsCategory === cat.id
-                            ? 'bg-white/20 text-[#fef3c7] border border-[#fde68a]/60'
-                            : 'text-slate-300 hover:text-white'
-                        }`}
-                      >
-                        {cat.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {settingsCategory === 'gameplay' && (
-                    <div className="space-y-2.5 font-mono text-[11px] text-slate-200">
-                      <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                        <span>SOLO BOT DIFFICULTY</span>
-                        <div className="flex gap-1">
-                          {(['recruit', 'veteran', 'nightmare'] as BotDifficulty[]).map((diff) => (
-                            <button
-                              key={diff}
-                              type="button"
-                              onClick={() => onSettingsChange({ ...settings, botDifficulty: diff })}
-                              className={`rounded px-2 py-1 text-[9px] uppercase cursor-pointer ${
-                                settings.botDifficulty === diff
-                                  ? 'bg-[#f5b027] text-black font-bold'
-                                  : 'bg-white/10 text-slate-300'
-                              }`}
-                            >
-                              {diff}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                          <span>AIM ASSIST</span>
-                          <button
-                            type="button"
-                            onClick={() => onSettingsChange({ ...settings, aimAssist: !settings.aimAssist })}
-                            className={`rounded px-2.5 py-1 font-bold uppercase cursor-pointer ${
-                              settings.aimAssist ? 'bg-emerald-400 text-black' : 'bg-white/10 text-slate-300'
-                            }`}
-                          >
-                            {settings.aimAssist ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                        <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                          <span>GYRO AIM</span>
-                          <button
-                            type="button"
-                            onClick={() => onSettingsChange({ ...settings, gyroAim: !settings.gyroAim })}
-                            className={`rounded px-2.5 py-1 font-bold uppercase cursor-pointer ${
-                              settings.gyroAim ? 'bg-cyan-400 text-black' : 'bg-white/10 text-slate-300'
-                            }`}
-                          >
-                            {settings.gyroAim ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-cyan-300/25 bg-cyan-500/8 p-2.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-white uppercase">
-                            <Bot className="h-3.5 w-3.5 text-cyan-300" />
-                            SOLO AI SQUAD PARTNER
-                          </span>
-                          <button
-                            type="button"
-                            data-testid="toggle-bot-teammate-btn"
-                            onClick={onToggleBotTeammate}
-                            className={`rounded px-2.5 py-1 text-[9px] font-bold uppercase cursor-pointer ${
-                              botTeammateEnabled
-                                ? 'bg-emerald-400 text-black'
-                                : 'border border-white/20 bg-black/40 text-slate-200'
-                            }`}
-                          >
-                            {botTeammateEnabled ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                        {botTeammateEnabled && (
-                          <div className="grid grid-cols-5 gap-1">
-                            {OPERATOR_LIST.map((op) => (
-                              <button
-                                key={op.id}
-                                type="button"
-                                onClick={() => onTeammateOperatorChange(op.id)}
-                                className={`rounded border px-1.5 py-1 text-[8px] uppercase cursor-pointer ${
-                                  op.id === teammateOperatorId
-                                    ? 'border-cyan-300 bg-cyan-400/20 text-white font-bold'
-                                    : 'border-white/12 bg-black/35 text-slate-300'
-                                }`}
-                              >
-                                {op.firstName}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                        <span>CAMERA PERSPECTIVE [V]</span>
-                        <div className="flex gap-1">
-                          {(['tpp', 'fpp'] as const).map((cam) => (
-                            <button
-                              key={cam}
-                              type="button"
-                              onClick={() => onSettingsChange({ ...settings, cameraMode: cam })}
-                              className={`rounded px-2.5 py-1 text-[10px] uppercase cursor-pointer ${
-                                settings.cameraMode === cam
-                                  ? 'bg-cyan-400 text-black font-bold'
-                                  : 'bg-white/10 text-slate-300'
-                              }`}
-                            >
-                              {cam === 'tpp' ? '3RD PERSON' : '1ST PERSON'}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-white/12 bg-black/35 p-2.5 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-[10px] tracking-[0.16em] text-cyan-200 uppercase">
-                          <Languages className="h-3.5 w-3.5" />
-                          LANGUAGE
-                        </div>
-                        <div className="grid grid-cols-4 gap-1.5">
-                          {(
-                            [
-                              { id: 'en', label: 'EN' },
-                              { id: 'hi', label: 'हिन्दी' },
-                              { id: 'ja', label: '日本語' },
-                              { id: 'es', label: 'ES' },
-                            ] as Array<{ id: AppLanguage; label: string }>
-                          ).map((l) => (
-                            <button
-                              key={l.id}
-                              type="button"
-                              onClick={() => onSettingsChange({ ...settings, language: l.id })}
-                              className={`rounded border py-1 text-[10px] font-bold cursor-pointer ${
-                                settings.language === l.id
-                                  ? 'border-cyan-300 bg-cyan-400/20 text-white'
-                                  : 'border-white/12 bg-black/35 text-slate-300'
-                              }`}
-                            >
-                              {l.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {settingsCategory === 'graphics' && (
-                    <div className="space-y-2.5 font-mono text-[11px] text-slate-200">
-                      <div className="rounded-lg border border-white/14 bg-black/35 p-3 space-y-2">
-                        <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#fde68a] uppercase">
-                          <span className="inline-flex items-center gap-1.5">
-                            {isNightMode ? <Moon className="h-3.5 w-3.5 text-sky-300" /> : <Sun className="h-3.5 w-3.5 text-amber-300" />}
-                            LIGHTING TIME OF DAY
-                          </span>
-                          <span className="text-slate-300">ALL 5 MAPS</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onSettingsChange({ ...settings, timeOfDay: 'day' })}
-                            className={`flex items-center justify-center gap-1.5 rounded border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
-                              settings.timeOfDay === 'day'
-                                ? 'border-[#fde68a] bg-[#f5b027]/25 text-white'
-                                : 'border-white/12 bg-black/35 text-slate-300'
-                            }`}
-                          >
-                            <Sun className="h-3.5 w-3.5 text-amber-300" />
-                            DAY MODE
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onSettingsChange({ ...settings, timeOfDay: 'night' })}
-                            className={`flex items-center justify-center gap-1.5 rounded border py-1.5 text-[10px] font-bold uppercase cursor-pointer ${
-                              settings.timeOfDay === 'night'
-                                ? 'border-sky-300 bg-sky-500/25 text-white'
-                                : 'border-white/12 bg-black/35 text-slate-300'
-                            }`}
-                          >
-                            <Moon className="h-3.5 w-3.5 text-sky-300" />
-                            NIGHT MODE
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-white/14 bg-black/35 p-3 space-y-2">
-                        <div className="flex items-center justify-between text-[10px] tracking-[0.14em] text-[#fde68a] uppercase">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Monitor className="h-3.5 w-3.5" />
-                            GRAPHICS QUALITY TIER
-                          </span>
-                          <span className="text-slate-300">PBR + ACES</span>
-                        </div>
-                        <div className="grid grid-cols-5 gap-1.5">
-                          {(['auto', 'low', 'medium', 'high', 'ultra'] as GraphicsQualityTier[]).map((tier) => (
-                            <button
-                              key={tier}
-                              type="button"
-                              data-testid={`gfx-tier-${tier}`}
-                              onClick={() => onSettingsChange({ ...settings, graphicsQuality: tier })}
-                              className={`rounded border py-1.5 text-[10px] uppercase cursor-pointer ${
-                                settings.graphicsQuality === tier
-                                  ? 'border-[#fde68a] bg-[#f5b027]/25 text-white font-bold'
-                                  : 'border-white/12 bg-black/35 text-slate-300'
-                              }`}
-                            >
-                              {tier}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex items-center justify-between pt-1 text-[10px]">
-                          <span>PERFORMANCE HUD (FPS)</span>
-                          <button
-                            type="button"
-                            onClick={() => onSettingsChange({ ...settings, showFpsCounter: !settings.showFpsCounter })}
-                            className={`rounded px-2.5 py-1 font-bold uppercase cursor-pointer ${
-                              settings.showFpsCounter ? 'bg-emerald-400 text-black' : 'bg-white/10 text-slate-300'
-                            }`}
-                          >
-                            {settings.showFpsCounter ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                        <div className="flex items-center justify-between pt-1 text-[10px]">
-                          <span>DEBUG OVERLAY</span>
-                          <button
-                            type="button"
-                            data-testid="toggle-debug-overlay"
-                            onClick={() => onSettingsChange({ ...settings, showDebugOverlay: !settings.showDebugOverlay })}
-                            className={`rounded px-2.5 py-1 font-bold uppercase cursor-pointer ${
-                              settings.showDebugOverlay ? 'bg-cyan-400 text-black' : 'bg-white/10 text-slate-300'
-                            }`}
-                          >
-                            {settings.showDebugOverlay ? 'ON' : 'OFF'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="block rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                          <div className="mb-1 flex justify-between text-[9px]">
-                            <span>FOV</span>
-                            <span className="text-[#fde68a]">{settings.fovBase}°</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={52}
-                            max={78}
-                            step={1}
-                            value={settings.fovBase}
-                            onChange={(e) => onSettingsChange({ ...settings, fovBase: Number(e.target.value) })}
-                            className="w-full accent-[#f5b027]"
-                          />
-                        </label>
-
-                        <label className="block rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                          <div className="mb-1 flex justify-between text-[9px]">
-                            <span>IMPACT VFX</span>
-                            <span className="text-[#fde68a]">
-                              {settings.bloodIntensity <= 0.02 ? 'OFF' : `${Math.round(settings.bloodIntensity * 100)}%`}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={2.0}
-                            step={0.05}
-                            value={settings.bloodIntensity}
-                            onChange={(e) => onSettingsChange({ ...settings, bloodIntensity: Number(e.target.value) })}
-                            className="w-full accent-[#f5b027]"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  )}
-
-                  {settingsCategory === 'audio' && (
-                    <div className="rounded-lg border border-white/12 bg-black/38 p-3 space-y-2.5 font-mono text-[10px] text-slate-200">
-                      <div className="flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={onToggleMute}
-                          aria-label="Toggle Mute"
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md cursor-pointer ${
-                            muted ? 'bg-rose-500/30 text-rose-200' : 'bg-cyan-400/20 text-cyan-200'
-                          }`}
-                        >
-                          {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                        </button>
-                        <div className="flex-1">
-                          <div className="mb-0.5 flex justify-between text-[9px]">
-                            <span>MASTER</span>
-                            <span className="text-[#fde68a]">
-                              {muted ? 'MUTED' : `${Math.round(settings.masterVolume * 100)}%`}
-                            </span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={1}
-                            step={0.05}
-                            value={settings.masterVolume}
-                            onChange={(e) => onSettingsChange({ ...settings, masterVolume: Number(e.target.value) })}
-                            className="w-full accent-[#f5b027]"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-2">
-                        {(
-                          [
-                            { key: 'musicVolume', label: 'MUSIC' },
-                            { key: 'sfxVolume', label: 'SFX' },
-                            { key: 'voiceVolume', label: 'VOICE' },
-                          ] as const
-                        ).map((ch) => (
-                          <label key={ch.key} className="block">
-                            <div className="mb-0.5 flex justify-between text-[8px]">
-                              <span>{ch.label}</span>
-                              <span className="text-[#fde68a]">{Math.round((settings[ch.key] ?? 0.8) * 100)}%</span>
-                            </div>
-                            <input
-                              type="range"
-                              min={0}
-                              max={1}
-                              step={0.05}
-                              value={settings[ch.key] ?? 0.8}
-                              onChange={(e) => onSettingsChange({ ...settings, [ch.key]: Number(e.target.value) })}
-                              className="w-full accent-[#f5b027]"
-                            />
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {settingsCategory === 'controls' && (
-                    <div className="space-y-2.5 font-mono text-[11px] text-slate-200">
-                      <label className="block rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                        <div className="mb-1 flex justify-between">
-                          <span className="inline-flex items-center gap-1">
-                            <Sliders className="h-3.5 w-3.5 text-amber-300" />
-                            AIM SENSITIVITY
-                          </span>
-                          <span className="text-[#fde68a]">{settings.sensitivity.toFixed(2)}x</span>
-                        </div>
-                        <input
-                          type="range"
-                          min={0.35}
-                          max={2.2}
-                          step={0.05}
-                          value={settings.sensitivity}
-                          onChange={(e) => onSettingsChange({ ...settings, sensitivity: Number(e.target.value) })}
-                          className="w-full accent-[#f5b027]"
-                        />
-                      </label>
-
-                      <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                        <span>HIGH-CONTRAST OPTICAL SCOPE</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onSettingsChange({ ...settings, highContrastScope: !settings.highContrastScope })
-                          }
-                          className={`rounded px-3 py-1 font-bold uppercase cursor-pointer ${
-                            settings.highContrastScope ? 'bg-cyan-400 text-black' : 'bg-white/10 text-slate-300'
-                          }`}
-                        >
-                          {settings.highContrastScope ? 'ON' : 'OFF'}
-                        </button>
-                      </div>
-
-                      <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                        <span>ANDROID TOUCH CONTROLS</span>
-                        <div className="flex gap-1">
-                          {(['auto', 'always', 'off'] as const).map((opt) => (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => onSettingsChange({ ...settings, mobileTouchControls: opt })}
-                              className={`rounded px-2.5 py-1 text-[10px] uppercase cursor-pointer ${
-                                settings.mobileTouchControls === opt
-                                  ? 'bg-[#f5b027] text-black font-bold'
-                                  : 'bg-white/10 text-slate-300'
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {onResetHudLayout && (
-                        <div className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2">
-                          <span>TOUCH HUD LAYOUT</span>
-                          <button
-                            type="button"
-                            data-testid="settings-reset-hud"
-                            onClick={onResetHudLayout}
-                            className="rounded border border-amber-300/40 bg-amber-500/18 px-3 py-1 text-[10px] font-bold uppercase text-amber-100 hover:bg-amber-500/30 cursor-pointer"
-                          >
-                            RESET HUD
-                          </button>
-                        </div>
-                      )}
-
-                      <div className="rounded-lg border border-white/14 bg-black/40 p-2.5 space-y-1">
-                        <div className="flex items-center gap-1.5 text-[10px] tracking-[0.16em] text-[#fde68a] uppercase">
-                          <Keyboard className="h-3.5 w-3.5" />
-                          WINDOWS PC &amp; VEHICLE KEYS
-                        </div>
-                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[9px] text-slate-200/85">
-                          <div><span className="text-white font-bold">WASD</span> — Move / Drive</div>
-                          <div><span className="text-white font-bold">MOUSE</span> — Aim &amp; Look</div>
-                          <div><span className="text-white font-bold">LMB / RMB</span> — Fire / Scope</div>
-                          <div><span className="text-white font-bold">R / 1–5</span> — Reload / Guns</div>
-                          <div><span className="text-white font-bold">SPACE / C</span> — Jump / Crouch</div>
-                          <div><span className="text-white font-bold">SHIFT</span> — Sprint / Nitro</div>
-                          <div><span className="text-white font-bold">E / F</span> — Door-Car / Loot</div>
-                          <div><span className="text-white font-bold">G / X / V</span> — Grenade / Boost / Cam</div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {settingsCategory === 'account' && (
-                    <div className="rounded-lg border border-white/14 bg-black/35 p-3.5 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="font-mono text-[10px] tracking-[0.16em] text-cyan-200 uppercase">
-                            GOOGLE LOGIN &amp; CLOUD SAVE
-                          </div>
-                          <div className="text-xs text-slate-200 mt-0.5">
-                            {signedInUser
-                              ? `Signed in as ${signedInUser.displayName} (${signedInUser.email})`
-                              : 'Guest Mode active. Sign in with Google to save progress, friends & rank across Android and PC.'}
-                          </div>
-                        </div>
-                        {signedInUser ? (
-                          <button
-                            type="button"
-                            onClick={onSignOutGoogle}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-2 font-mono text-[10px] font-bold text-rose-100 uppercase hover:bg-rose-500/35 cursor-pointer"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            SIGN OUT
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={onSignInGoogle}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#fde68a]/65 bg-[#f5b027]/25 px-3 py-2 font-mono text-[10px] font-bold text-[#fef3c7] uppercase hover:bg-[#f5b027]/40 cursor-pointer"
-                          >
-                            <LogIn className="h-3.5 w-3.5" />
-                            SIGN IN GOOGLE
-                          </button>
-                        )}
-                      </div>
-                      {authError && (
-                        <div className="rounded border border-rose-400/40 bg-rose-950/50 px-2.5 py-1.5 font-mono text-[10px] text-rose-200">
-                          {authError}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {settingsCategory === 'app' && (
-                    <div className="space-y-2.5">
-                      <div
-                        data-testid="settings-share-section"
-                        className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3 space-y-2 font-mono"
-                      >
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-emerald-200 uppercase">
-                          <Share2 className="h-3.5 w-3.5" />
-                          SHARE IRON REGIME
-                        </div>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          <a
-                            href={whatsappHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center justify-center gap-1 rounded border border-emerald-400/60 bg-emerald-500/25 py-2 text-[9px] font-bold text-emerald-100 uppercase hover:bg-emerald-500/40"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5" />
-                            WHATSAPP
-                          </a>
-                          <button
-                            type="button"
-                            onClick={handleCopyInvite}
-                            className="inline-flex items-center justify-center gap-1 rounded border border-white/20 bg-black/45 py-2 text-[9px] font-bold text-white uppercase hover:border-[#fde68a]/60 cursor-pointer"
-                          >
-                            {copiedInvite ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
-                            {copiedInvite ? 'COPIED' : 'COPY'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void handleNativeShare()}
-                            className="inline-flex items-center justify-center gap-1 rounded border border-sky-300/50 bg-sky-500/20 py-2 text-[9px] font-bold text-sky-100 uppercase hover:bg-sky-500/35 cursor-pointer"
-                          >
-                            <Share2 className="h-3.5 w-3.5" />
-                            SHARE
-                          </button>
-                        </div>
-                        {shareFeedback && <div className="text-[9px] text-emerald-300">{shareFeedback}</div>}
-                      </div>
-
-                      <div
-                        data-testid="settings-download-section"
-                        className="rounded-lg border border-cyan-300/30 bg-cyan-500/10 p-3 space-y-2 font-mono"
-                      >
-                        <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-[0.16em] text-cyan-200 uppercase">
-                          <Download className="h-3.5 w-3.5" />
-                          INSTALL ON ANDROID &amp; WINDOWS PC
-                        </div>
-                        <PWAInstallButton />
-                        <div className="grid grid-cols-2 gap-1.5 text-[9px]">
-                          <a
-                            href="/download"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1.5 rounded border border-white/20 bg-black/40 px-2.5 py-2 font-bold text-slate-100 uppercase hover:border-cyan-300/60"
-                          >
-                            <Smartphone className="h-3.5 w-3.5 text-emerald-300" />
-                            ANDROID APP
-                          </a>
-                          <a
-                            href="/download"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center justify-center gap-1.5 rounded border border-white/20 bg-black/40 px-2.5 py-2 font-bold text-slate-100 uppercase hover:border-cyan-300/60"
-                          >
-                            <Laptop className="h-3.5 w-3.5 text-sky-300" />
-                            WINDOWS PC
-                          </a>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {profilePanelTab === 'ranks' && (
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between font-mono text-[10px] text-slate-300 uppercase">
-                    <span>GLOBAL LEADERBOARD</span>
-                    <button
-                      type="button"
-                      onClick={onRefreshLeaderboard}
-                      className="text-cyan-300 hover:underline cursor-pointer"
-                    >
-                      REFRESH
-                    </button>
-                  </div>
-
-                  {leaderboard.length === 0 ? (
-                    <p className="rounded-lg border border-white/10 bg-black/35 p-3 font-mono text-xs text-slate-300/80">
-                      Sign in with Google under Settings → Account and finish a match to join the global leaderboard.
-                    </p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {leaderboard.map((row, idx) => (
-                        <div
-                          key={`${row.callsign}-${idx}`}
-                          className="flex items-center justify-between rounded-lg border border-white/12 bg-black/35 px-3 py-2 font-mono text-xs"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className="w-6 font-bold text-[#fde68a]">#{idx + 1}</span>
-                            <div>
-                              <div className="font-bold text-white uppercase">{row.callsign}</div>
-                              <div className="text-[10px] text-slate-400 uppercase">{row.selectedOperator}</div>
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-bold text-emerald-300">{row.totalKills} KILLS</div>
-                            <div className="text-[10px] text-slate-400">{row.totalWins} WINS</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
+          <ProfileSettingsModal
+            panelClassName={OBSIDIAN_PANEL}
+            currentOperatorFirstName={currentOp.firstName}
+            currentOperatorAccentHex={currentOp.visual.accentGlowHex}
+            rankInfo={rankInfo}
+            playerName={playerName}
+            onPlayerNameChange={onPlayerNameChange}
+            profile={profile}
+            onProfileChange={onProfileChange}
+            operatorId={operatorId}
+            weaponId={weaponId}
+            vehicleId={vehicleId}
+            petId={petId}
+            cloudProfile={cloudProfile}
+            signedInUser={signedInUser}
+            authError={authError}
+            onSignInGoogle={onSignInGoogle}
+            onSignOutGoogle={onSignOutGoogle}
+            profilePanelTab={profilePanelTab}
+            onProfilePanelTabChange={setProfilePanelTab}
+            settingsCategory={settingsCategory}
+            onSettingsCategoryChange={setSettingsCategory}
+            settings={settings}
+            onSettingsChange={onSettingsChange}
+            isNightMode={isNightMode}
+            muted={muted}
+            onToggleMute={onToggleMute}
+            botTeammateEnabled={botTeammateEnabled}
+            onToggleBotTeammate={onToggleBotTeammate}
+            teammateOperatorId={teammateOperatorId}
+            onTeammateOperatorChange={onTeammateOperatorChange}
+            onResetHudLayout={onResetHudLayout}
+            whatsappHref={whatsappHref}
+            copiedInvite={copiedInvite}
+            shareFeedback={shareFeedback}
+            onCopyInvite={handleCopyInvite}
+            onNativeShare={handleNativeShare}
+            leaderboard={leaderboard}
+            onRefreshLeaderboard={onRefreshLeaderboard}
+            onClose={() => setShowProfilePanel(false)}
+          />
         )}
       </AnimatePresence>
       <StoreCartModal

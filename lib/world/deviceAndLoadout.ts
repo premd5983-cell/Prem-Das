@@ -193,7 +193,7 @@ export function stepPivotRotation(
 
   if (Math.abs(vel) > 0.002) {
     yaw += vel * safeDt;
-    vel *= Math.exp(-5.2 * safeDt);
+    vel *= Math.exp(-4.4 * safeDt);
   } else {
     vel = 0;
   }
@@ -238,6 +238,8 @@ export function getThumbnailForOperator(id: OperatorId): string {
       return '/images/fighter_marcus.jpg';
     case 'viktor':
       return '/images/fighter_viktor.jpg';
+    case 'nyx':
+      return '/images/fighter_elena.jpg';
     case 'aether':
     default:
       return '/images/fighter_kael.jpg';
@@ -245,7 +247,13 @@ export function getThumbnailForOperator(id: OperatorId): string {
 }
 
 export function getThumbnailForVehicle(id: VehicleId): string {
-  if (id === 'raptor' || id === 'interceptor' || id === 'phantom_bike') {
+  if (
+    id === 'raptor' ||
+    id === 'interceptor' ||
+    id === 'phantom_bike' ||
+    id === 'apex_buggy' ||
+    id === 'vanguard_sedan'
+  ) {
     return '/images/vehicle_raptor_showcase.jpg';
   }
   return '/images/vehicle_raptor_showcase.jpg';

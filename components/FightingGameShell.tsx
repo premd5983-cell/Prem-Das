@@ -1,9 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
 import { onAuthStateChanged } from 'firebase/auth';
-import { RotateCw, Smartphone } from 'lucide-react';
 import {
   AppFlowState,
   BACKPACKS,
@@ -99,6 +97,18 @@ import {
 import dynamic from 'next/dynamic';
 import { CloudProfileSummary, LeaderboardEntry, MainMenuHub } from './MainMenuHub';
 import type { DamagePopup, HudSnapshot } from './TacticalHud';
+import { MapsQuotaBanner, MatchBackdrop, PortraitRotateOverlay } from './FightingShellOverlays';
+import { createShellKeyHandlers } from './shellKeybindings';
+import {
+  bearingDegToStereoPan,
+  computeFootstepIntervalSec,
+  computeRelativeBearingDeg,
+  LOBBY_CAMERA_PRESETS,
+  resolveKillStreakBanner,
+  type DirectionalCue,
+  type KillStreakBannerInfo,
+  type LobbyCameraPresetId,
+} from '@/lib/world/combatFeedback';
 
 const LoadingAndStartScreen = dynamic(
   () => import('./LoadingAndStartScreen').then((m) => m.LoadingAndStartScreen),
@@ -121,8 +131,8 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const voiceChatRef = useRef<SquadVoiceChat | null>(null);
   const simRef = useRef<WorldSimState | null>(null);
 
-  // Open directly into the Live 3D Home Lobby (eliminates repeating splash/tap-to-start popup!)
-  const [flowState, setFlowState] = useState<AppFlowState>('menu');
+  // Show full-bleed hero banner first while WebGL compiles in the background, then auto-enter Day lobby
+  const [flowState, setFlowState] = useState<AppFlowState>('loading');
   const [activeTab, setActiveTab] = useState<MenuTab>('deploy');
   const [armoryInspectMode, setArmoryInspectMode] = useState<'weapon' | 'implant'>('weapon');
   const [mode, setMode] = useState<GameMode>('solo');
@@ -174,6 +184,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   });
   const [botTeammateEnabled, setBotTeammateEnabled] = useState(false);
   const [showcaseAutoRotate, setShowcaseAutoRotate] = useState(false);
+  const [lobbyCameraPreset, setLobbyCameraPreset] = useState<LobbyCameraPresetId>('hero');
   const [weaponMastery, setWeaponMastery] = useState<Record<WeaponId, { kills: number; headshots: number }>>({
     m4a1: { kills: 0, headshots: 0 },
     mp5sd: { kills: 0, headshots: 0 },
@@ -306,6 +317,16 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
   const killFeedSeqRef = useRef(1);
   const damagePopupsRef = useRef<Array<DamagePopup & { createdAt: number }>>([]);
   const damageSeqRef = useRef(1);
+  const directionalCuesRef = useRef<Array<DirectionalCue & { expiresAt: number }>>([]);
+  const cueSeqRef = useRef(1);
+  const killComboRef = useRef<{
+    count: number;
+    lastKillAt: number;
+    banner: KillStreakBannerInfo | null;
+    bannerExpiresAt: number;
+  }>({ count: 0, lastKillAt: 0, banner: null, bannerExpiresAt: 0 });
+  const playerStepAccumRef = useRef(0);
+  const enemyStepAccumRef = useRef(0);
   const runtimeErrorsRef = useRef<{ count: number; last: string | null }>({ count: 0, last: null });
   const fpsCounterRef = useRef({ frames: 0, accum: 0, lastFps: 60 });
 
@@ -338,6 +359,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       keysRef.current.clear();
       mouseDownLeftRef.current = false;
       mouseDownRightRef.current = false;
+      audioRef.current?.stopVehicleAudio();
       queueMicrotask(() => setMobileSprinting(false));
     }
   }, [flowState]);
@@ -532,7 +554,14 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           if (saved.tacticalGear) setTacticalGear({ ...DEFAULT_TACTICAL_GEAR, ...saved.tacticalGear });
           if (saved.weaponAttachments) setWeaponAttachments(saved.weaponAttachments);
           if (saved.region) setRegion(saved.region);
-          if (saved.settings) setSettings((prev) => ({ ...prev, ...saved.settings }));
+          if (saved.settings) {
+            const migratedDay = Boolean((saved as { dayDefaultMigratedV5?: boolean }).dayDefaultMigratedV5);
+            setSettings((prev) => ({
+              ...prev,
+              ...saved.settings,
+              timeOfDay: migratedDay ? (saved.settings?.timeOfDay ?? 'day') : 'day',
+            }));
+          }
           if (saved.hudLayout) setHudLayout((prev) => ({ ...prev, ...saved.hudLayout }));
           if (typeof saved.botTeammateEnabled === 'boolean') setBotTeammateEnabled(saved.botTeammateEnabled);
           if (saved.profile) {
@@ -588,6 +617,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           hudLayout,
           profile,
           botTeammateEnabled,
+          dayDefaultMigratedV5: true,
           updatedAt: nowIso,
         }),
       );
@@ -824,6 +854,10 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       simRef.current = sim;
       lootPickedThisMatchRef.current = 0;
       killFeedRef.current = [];
+      directionalCuesRef.current = [];
+      killComboRef.current = { count: 0, lastKillAt: 0, banner: null, bannerExpiresAt: 0 };
+      playerStepAccumRef.current = 0;
+      enemyStepAccumRef.current = 0;
       matchSubmittedRef.current = false;
       adsToggleRef.current = false;
       crouchToggleRef.current = false;
@@ -1298,6 +1332,65 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
               audioRef.current?.processEvents(events);
 
               const nowMs = Date.now();
+              const pushCue = (kind: DirectionalCue['kind'], angleDeg: number, strength: number, ttlMs: number) => {
+                directionalCuesRef.current = [
+                  ...directionalCuesRef.current.filter((c) => c.expiresAt > nowMs).slice(-5),
+                  {
+                    id: cueSeqRef.current++,
+                    kind,
+                    angleDeg,
+                    strength,
+                    expiresAt: nowMs + ttlMs,
+                  },
+                ];
+              };
+
+              // Footstep audio & nearby enemy directional step radar cues
+              const pSpeed = Math.hypot(sim.player.vx, sim.player.vz);
+              const stepInterval =
+                sim.player.phase === 'ground' && sim.player.grounded
+                  ? computeFootstepIntervalSec(pSpeed, sim.player.crouching, sim.player.prone)
+                  : null;
+              if (stepInterval !== null) {
+                playerStepAccumRef.current += subDt;
+                if (playerStepAccumRef.current >= stepInterval) {
+                  playerStepAccumRef.current = 0;
+                  const kind = sim.player.crouching || sim.player.prone ? 'crouch' : pSpeed > 7.2 ? 'sprint' : 'walk';
+                  audioRef.current?.playFootstep(kind, 0, kind === 'sprint' ? 1.0 : 0.72);
+                }
+              } else {
+                playerStepAccumRef.current = 0;
+              }
+
+              enemyStepAccumRef.current += subDt;
+              if (enemyStepAccumRef.current >= 0.42) {
+                enemyStepAccumRef.current = 0;
+                let closestBot: (typeof sim.bots)[number] | null = null;
+                let closestDist = 26;
+                for (const b of sim.bots) {
+                  if (!b.alive) continue;
+                  const bSpd = Math.hypot(b.vx, b.vz);
+                  if (bSpd < 1.2) continue;
+                  const d = Math.hypot(b.x - sim.player.x, b.z - sim.player.z);
+                  if (d < closestDist) {
+                    closestDist = d;
+                    closestBot = b;
+                  }
+                }
+                if (closestBot) {
+                  const bearing = computeRelativeBearingDeg(
+                    sim.player.yaw,
+                    sim.player.x,
+                    sim.player.z,
+                    closestBot.x,
+                    closestBot.z,
+                  );
+                  const prox = Math.max(0.22, 1 - closestDist / 26);
+                  audioRef.current?.playFootstep('enemy', bearingDegToStereoPan(bearing), prox * 0.9);
+                  pushCue('footstep', bearing, prox, 560);
+                }
+              }
+
               for (const ev of events) {
                 if (ev.type === 'blood_impact') {
                   const estDmg = Math.max(12, Math.round(ev.intensity * (ev.headshot ? 68 : 34)));
@@ -1312,8 +1405,20 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
                       createdAt: nowMs,
                     },
                   ];
+                } else if (ev.type === 'player_hit' && ev.dirX !== undefined && ev.dirZ !== undefined) {
+                  const hitAngle = computeRelativeBearingDeg(sim.player.yaw, 0, 0, ev.dirX, ev.dirZ);
+                  pushCue('damage', hitAngle, 1.0, 950);
                 } else if (ev.type === 'bot_killed') {
                   awardWeaponMastery(sim.player.weaponId, Boolean(ev.headshot));
+                  const combo = killComboRef.current;
+                  combo.count = nowMs - combo.lastKillAt < 7500 ? combo.count + 1 : 1;
+                  combo.lastKillAt = nowMs;
+                  const banner = resolveKillStreakBanner(combo.count);
+                  if (banner) {
+                    combo.banner = banner;
+                    combo.bannerExpiresAt = nowMs + 2700;
+                    audioRef.current?.playKillStreakFanfare(combo.count);
+                  }
                   pushKillFeed(
                     ev.text === 'ROADKILL'
                       ? 'VEHICLE TAKEDOWN'
@@ -1330,6 +1435,12 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
                   pushKillFeed(ev.text || 'KILLSTREAK BONUS', true);
                 } else if (ev.type === 'vehicle_explode') {
                   pushKillFeed('VEHICLE DESTROYED', true);
+                } else if (ev.type === 'gunshot' && ev.intensity < 0.9) {
+                  const dShot = Math.hypot(ev.x - sim.player.x, ev.z - sim.player.z);
+                  if (dShot > 2 && dShot < 78) {
+                    const shotAngle = computeRelativeBearingDeg(sim.player.yaw, sim.player.x, sim.player.z, ev.x, ev.z);
+                    pushCue('gunshot', shotAngle, Math.max(0.32, 1 - dShot / 80), 650);
+                  }
                 } else if (ev.type === 'gunshot' && ev.intensity >= 0.95 && ev.dirX !== undefined) {
                   mpClientRef.current?.sendFire(
                     [ev.x, ev.y, ev.z],
@@ -1364,6 +1475,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
             if (sim.outcome !== 'none') {
               if (document.pointerLockElement) document.exitPointerLock();
+              audioRef.current?.stopVehicleAudio();
               setFlowState('gameover');
               if (!matchSubmittedRef.current) {
                 matchSubmittedRef.current = true;
@@ -1454,6 +1566,27 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             isReloading: sim.player.reloadTimer > 0,
             inVehicle: sim.player.phase === 'driving',
           });
+
+          // Continuous RPM engine + slip-modulated tire screech audio
+          const activeVeh =
+            sim.player.phase === 'driving' && sim.player.inVehicleId
+              ? sim.vehicles.find((v) => v.id === sim.player.inVehicleId)
+              : null;
+          if (activeVeh) {
+            const vSpec = VEHICLES[activeVeh.specId];
+            audioRef.current?.updateVehicleAudio({
+              active: !activeVeh.exploded,
+              speed: activeVeh.speed,
+              maxSpeed: vSpec.maxSpeed,
+              throttle: forward,
+              braking: Boolean(activeVeh.braking),
+              drifting: activeVeh.drifting,
+              boosting: activeVeh.boosting,
+              isBike: vSpec.kind === 'bike',
+            });
+          } else {
+            audioRef.current?.stopVehicleAudio();
+          }
         }
 
         try {
@@ -1482,6 +1615,11 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
           const nowMs = Date.now();
           damagePopupsRef.current = damagePopupsRef.current.filter((d) => nowMs - d.createdAt < 720);
+          directionalCuesRef.current = directionalCuesRef.current.filter((c) => c.expiresAt > nowMs);
+          const activeBanner =
+            killComboRef.current.banner && killComboRef.current.bannerExpiresAt > nowMs
+              ? killComboRef.current.banner
+              : null;
 
           setHudSnapshot({
             sim: {
@@ -1501,6 +1639,13 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
               offsetX,
               offsetY,
             })),
+            directionalCues: directionalCuesRef.current.map(({ id, kind, angleDeg, strength, expiresAt }) => ({
+              id,
+              kind,
+              angleDeg,
+              strength: strength * Math.min(1, (expiresAt - nowMs) / 400),
+            })),
+            killStreakBanner: activeBanner,
             nearDoorPrompt:
               nearDoor && doorDist <= vehDist ? { label: nearDoor.label, isOpen: nearDoor.isOpen } : null,
             nearVehiclePrompt:
@@ -1530,178 +1675,25 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
   // Global keyboard, mouse, wheel, and pointer-lock listeners (Full Windows PC Bindings)
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
-        return;
-      }
-
-      // [N] Audio Mute Toggle
-      if (e.code === 'KeyN') {
-        setMuted((prev) => {
-          const next = !prev;
-          audioRef.current?.setMuted(next);
-          return next;
-        });
-        return;
-      }
-
-      if (flowRef.current !== 'playing') return;
-
-      // [M] Toggle Interactive Zoomable Map
-      if (e.code === 'KeyM') {
-        e.preventDefault();
-        setMapModalOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setBagModalOpen(false);
-            setEmoteWheelOpen(false);
-            setScoreboardOpen(false);
-            if (document.pointerLockElement) document.exitPointerLock();
-          }
-          return next;
-        });
-        return;
-      }
-
-      // [Tab] Toggle Match Scoreboard
-      if (e.code === 'Tab') {
-        e.preventDefault();
-        setScoreboardOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setMapModalOpen(false);
-            setBagModalOpen(false);
-            setEmoteWheelOpen(false);
-            if (document.pointerLockElement) document.exitPointerLock();
-          }
-          return next;
-        });
-        return;
-      }
-
-      // [B] or [I] Toggle Field Loadout Bag
-      if (e.code === 'KeyB' || e.code === 'KeyI') {
-        e.preventDefault();
-        setBagModalOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setMapModalOpen(false);
-            setEmoteWheelOpen(false);
-            setScoreboardOpen(false);
-            if (document.pointerLockElement) document.exitPointerLock();
-          }
-          return next;
-        });
-        return;
-      }
-
-      // [T] Toggle Emote Wheel
-      if (e.code === 'KeyT') {
-        e.preventDefault();
-        setEmoteWheelOpen((prev) => {
-          const next = !prev;
-          if (next) {
-            setMapModalOpen(false);
-            setBagModalOpen(false);
-            setScoreboardOpen(false);
-            if (document.pointerLockElement) document.exitPointerLock();
-          }
-          return next;
-        });
-        return;
-      }
-
-      if (e.code === 'Escape') {
-        if (modalOpenRef.current) {
-          setMapModalOpen(false);
-          setBagModalOpen(false);
-          setEmoteWheelOpen(false);
-          setScoreboardOpen(false);
-          return;
-        }
-        sprintToggleRef.current = false;
-        setMobileSprinting(false);
-        setFlowState('paused');
-        if (document.pointerLockElement) document.exitPointerLock();
-        return;
-      }
-
-      if (modalOpenRef.current) return;
-
-      const wasShift = keysRef.current.has('ShiftLeft') || keysRef.current.has('ShiftRight');
-      keysRef.current.add(e.code);
-      if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !wasShift && !sprintToggleRef.current) {
-        setMobileSprinting(true);
-      }
-
-      if (e.code === 'Space') {
-        pendingOnceRef.current.jump = true;
-        proneToggleRef.current = false;
-      } else if (e.code === 'KeyR') {
-        pendingOnceRef.current.reload = true;
-      } else if (e.code === 'KeyE') {
-        pendingOnceRef.current.interact = true;
-      } else if (e.code === 'KeyF') {
-        if (simRef.current && simRef.current.player.phase === 'plane') {
-          triggerJumpFromPlane(simRef.current);
-        } else {
-          pendingOnceRef.current.pickup = true;
-        }
-      } else if (e.code === 'KeyP') {
-        pendingOnceRef.current.ping = true;
-      } else if (e.code === 'KeyV') {
-        setSettings((prev) => ({
-          ...prev,
-          cameraMode: prev.cameraMode === 'tpp' ? 'fpp' : 'tpp',
-        }));
-      } else if (e.code === 'KeyK') {
-        pendingOnceRef.current.melee = true;
-      } else if (e.code === 'KeyQ') {
-        pendingOnceRef.current.special = true;
-      } else if (e.code === 'KeyG') {
-        pendingOnceRef.current.throwGrenade = true;
-      } else if (e.code === 'KeyX') {
-        pendingOnceRef.current.useBooster = true;
-      } else if (e.code === 'KeyZ') {
-        proneToggleRef.current = !proneToggleRef.current;
-        if (proneToggleRef.current) crouchToggleRef.current = false;
-      } else if (e.code === 'KeyH') {
-        pendingOnceRef.current.horn = true;
-      } else if (e.code === 'KeyL') {
-        pendingOnceRef.current.toggleLights = true;
-      } else if (e.code === 'Digit1' && simRef.current) {
-        switchPlayerWeapon(simRef.current, WEAPON_LIST[0].id);
-      } else if (e.code === 'Digit2' && simRef.current) {
-        switchPlayerWeapon(simRef.current, WEAPON_LIST[1].id);
-      } else if (e.code === 'Digit3' && simRef.current) {
-        switchPlayerWeapon(simRef.current, WEAPON_LIST[2].id);
-      } else if (e.code === 'Digit4' && simRef.current) {
-        switchPlayerWeapon(simRef.current, WEAPON_LIST[3].id);
-      } else if (e.code === 'Digit5' && simRef.current) {
-        switchPlayerWeapon(simRef.current, WEAPON_LIST[4].id);
-      } else if (e.code === 'Digit7' && simRef.current) {
-        triggerPlayerEmote(simRef.current, 'victory');
-      } else if (e.code === 'Digit8' && simRef.current) {
-        triggerPlayerEmote(simRef.current, 'celebrate');
-      } else if (e.code === 'Digit9' && simRef.current) {
-        triggerPlayerEmote(simRef.current, 'dance');
-      } else if (e.code === 'Digit0' && simRef.current) {
-        triggerPlayerEmote(simRef.current, 'sigma');
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      keysRef.current.delete(e.code);
-      if (
-        (e.code === 'ShiftLeft' || e.code === 'ShiftRight') &&
-        !keysRef.current.has('ShiftLeft') &&
-        !keysRef.current.has('ShiftRight') &&
-        !sprintToggleRef.current
-      ) {
-        setMobileSprinting(false);
-      }
-    };
+    const { onKeyDown, onKeyUp } = createShellKeyHandlers({
+      flowRef,
+      modalOpenRef,
+      simRef,
+      audioRef,
+      keysRef,
+      crouchToggleRef,
+      proneToggleRef,
+      sprintToggleRef,
+      pendingOnceRef,
+      setMuted,
+      setMapModalOpen,
+      setScoreboardOpen,
+      setBagModalOpen,
+      setEmoteWheelOpen,
+      setMobileSprinting,
+      setFlowState,
+      setSettings,
+    });
 
     const onWindowBlur = () => {
       keysRef.current.clear();
@@ -1927,23 +1919,10 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       onContextMenu={(e) => e.preventDefault()}
     >
       {/* Immediate painted backdrop prevents any black screen while WebGL compiles frame 1 */}
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 z-0 transition-opacity duration-500 ${
-          webglReady ? 'opacity-0' : 'opacity-100'
-        }`}
-      >
-        <Image
-          src={MAP_THEMES[mapThemeId]?.loadingImage || '/images/hero_loading_keyart.jpg'}
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          referrerPolicy="no-referrer"
-          className="object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(8,12,20,0.2)_0%,rgba(6,10,18,0.8)_100%)]" />
-      </div>
+      <MatchBackdrop
+        imageSrc={MAP_THEMES[mapThemeId]?.loadingImage || '/images/hero_loading_keyart.jpg'}
+        hidden={webglReady}
+      />
 
       {/* Full-Viewport 3D Three.js PBR WebGL World Canvas */}
       <div
@@ -1963,11 +1942,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
       />
 
       {/* Google Maps Case A Quota Exceeded Notice */}
-      {mapsQuotaExceeded && (
-        <div className="fixed top-2 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-amber-400/60 bg-[#1a1308]/95 px-4 py-2 font-mono text-xs text-amber-200 shadow-lg">
-          Google Maps Platform preview quota reached — 3D World Maps remain 100% active.
-        </div>
-      )}
+      {mapsQuotaExceeded && <MapsQuotaBanner />}
 
       {/* 3-Stage Boot Flow (Splash -> Loading -> Tap to Start) + Map-Adaptive Match Loading */}
       {(flowState === 'splash' ||
@@ -1987,9 +1962,14 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
           onSplashComplete={() =>
             setFlowState((prev) => (prev === 'splash' ? 'loading' : prev))
           }
-          onLoadingComplete={() =>
-            setFlowState((prev) => (prev === 'loading' ? 'tap_to_start' : prev))
-          }
+          onLoadingComplete={() => {
+            try {
+              sessionStorage.setItem('iron_regime_booted_session', '1');
+            } catch {
+              // Ignore storage errors
+            }
+            setFlowState((prev) => (prev === 'loading' ? 'menu' : prev));
+          }}
           onStart={() => {
             requestLandscapeFullscreen();
             audioRef.current?.unlock();
@@ -2280,6 +2260,7 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             showcaseZoomRef.current = Math.max(0.55, Math.min(1.65, showcaseZoomRef.current + delta));
           }}
           onResetShowcaseView={() => {
+            setLobbyCameraPreset('hero');
             showcaseYawsRef.current = { ...DEFAULT_INDEPENDENT_YAWS };
             showcaseYawVelsRef.current = {
               operator: 0,
@@ -2291,6 +2272,32 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
             };
             showcasePitchRef.current = 0.08;
             showcaseZoomRef.current = 1.0;
+          }}
+          lobbyCameraPreset={lobbyCameraPreset}
+          onSelectLobbyCameraPreset={(presetId) => {
+            const spec = LOBBY_CAMERA_PRESETS.find((p) => p.id === presetId) ?? LOBBY_CAMERA_PRESETS[0];
+            audioRef.current?.playUiClick(660);
+            setLobbyCameraPreset(spec.id);
+            showcaseAutoRotateRef.current = false;
+            setShowcaseAutoRotate(false);
+            showcaseZoomRef.current = spec.zoom;
+            showcasePitchRef.current = spec.pitch;
+            showcaseYawsRef.current = {
+              operator: spec.operatorYaw,
+              vehicle: spec.vehicleYaw,
+              pet: spec.petYaw,
+              weapon: spec.weaponYaw,
+              backpack: spec.backpackYaw,
+              implant: spec.implantYaw,
+            };
+            showcaseYawVelsRef.current = {
+              operator: 0,
+              pet: 0,
+              vehicle: 0,
+              weapon: 0,
+              backpack: 0,
+              implant: 0,
+            };
           }}
         />
       )}
@@ -2478,36 +2485,12 @@ export function FightingGameShell({ googleMapsApiKey = '' }: { googleMapsApiKey?
 
       {/* Landscape-First Phone Rotation Prompt (Only on narrow portrait phones) */}
       {isPortraitPhone && !portraitDismissed && (
-        <div
-          data-testid="portrait-rotate-overlay"
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#04070e]/95 p-6"
-        >
-          <div className="w-full max-w-xs rounded-2xl border border-white/25 bg-[linear-gradient(135deg,rgba(255,255,255,0.13)_0%,rgba(12,18,30,0.92)_100%)] p-6 text-center shadow-[0_24px_60px_rgba(0,0,0,0.8)]">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-300/45 bg-amber-500/15 text-amber-200">
-              <div className="relative">
-                <Smartphone className="h-7 w-7 rotate-90" />
-                <RotateCw className="absolute -right-2 -top-2 h-4 w-4 text-cyan-300" />
-              </div>
-            </div>
-            <h2 className="font-display text-xl font-black tracking-[0.14em] text-white uppercase">
-              Rotate to Landscape
-            </h2>
-            <p className="mt-2 font-mono text-[11px] leading-relaxed text-slate-300/90">
-              Iron Regime is built for wide horizontal dual-thumb controls and cinematic visibility. Turn your phone sideways for the best combat experience.
-            </p>
-            <button
-              type="button"
-              data-testid="dismiss-portrait-overlay"
-              onClick={() => {
-                requestLandscapeFullscreen();
-                setPortraitDismissed(true);
-              }}
-              className="mt-4 w-full rounded-xl border border-white/25 bg-white/10 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white hover:bg-white/20 cursor-pointer"
-            >
-              Continue Anyway
-            </button>
-          </div>
-        </div>
+        <PortraitRotateOverlay
+          onContinue={() => {
+            requestLandscapeFullscreen();
+            setPortraitDismissed(true);
+          }}
+        />
       )}
     </main>
   );

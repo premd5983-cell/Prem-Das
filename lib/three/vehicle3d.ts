@@ -344,11 +344,13 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
 
   const isBike = specId === 'phantom_bike';
   const isSuv = specId === 'raptor';
-  const wheelRadius = isBike ? 0.34 : isSuv ? 0.49 : 0.39;
-  const wheelWidth = isBike ? 0.19 : isSuv ? 0.35 : 0.29;
-  const trackHalfW = isSuv ? 1.06 : 0.98;
-  const frontZ = isBike ? -0.84 : isSuv ? -1.56 : -1.48;
-  const rearZ = isBike ? 0.80 : isSuv ? 1.52 : 1.44;
+  const isBuggy = specId === 'apex_buggy';
+  const isSedan = specId === 'vanguard_sedan';
+  const wheelRadius = isBike ? 0.34 : isSuv ? 0.49 : isBuggy ? 0.44 : isSedan ? 0.40 : 0.39;
+  const wheelWidth = isBike ? 0.19 : isSuv ? 0.35 : isBuggy ? 0.34 : isSedan ? 0.28 : 0.29;
+  const trackHalfW = isSuv ? 1.06 : isBuggy ? 1.04 : 0.98;
+  const frontZ = isBike ? -0.84 : isSuv ? -1.56 : isBuggy ? -1.42 : isSedan ? -1.54 : -1.48;
+  const rearZ = isBike ? 0.80 : isSuv ? 1.52 : isBuggy ? 1.38 : isSedan ? 1.50 : 1.44;
 
   // Vehicle faces -Z so it aligns cleanly with simulation dirX = -sin(yaw), dirZ = -cos(yaw)
   if (isBike) {
@@ -593,7 +595,7 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
       const tl = addPart(chassisGroup, new THREE.BoxGeometry(0.16, 0.34, 0.06), taillightMat, [tx, 1.06, 2.37]);
       taillightMeshes.push(tl);
     }
-  } else {
+  } else if (!isBuggy && !isSedan) {
     // --- INTERCEPTOR GT-R PURSUIT COUPE (Sculpted Widebody Fastback) ---
     const coupeBodyGeo = createExtrudedVehicleProfile(
       [
@@ -666,6 +668,92 @@ export function buildVehicle3D(specId: VehicleId, skinId: VehicleSkinId): Vehicl
 
     // Engine bay damage glow core
     addPart(chassisGroup, new THREE.BoxGeometry(1.05, 0.18, 0.65), damageGlowMat, [0, 0.94, -1.55]);
+  } else if (isBuggy) {
+    // --- APEX NOMAD DESERT ROLL-CAGE BUGGY ---
+    const tubGeo = createExtrudedVehicleProfile(
+      [
+        [1.92, 0.48],
+        [1.76, 0.86],
+        [0.82, 0.92],
+        [0.42, 0.82],
+        [-0.78, 0.86],
+        [-1.78, 1.04],
+        [-1.94, 0.56],
+        [-1.58, 0.38],
+        [1.62, 0.38],
+      ],
+      1.66,
+      0.06,
+      0.04,
+    );
+    addPart(chassisGroup, tubGeo, paintMat, [0, 0, 0]);
+    // Open steel tubular roll cage & roof light bar
+    for (const sx of [-0.68, 0.68]) {
+      addPart(chassisGroup, new THREE.CylinderGeometry(0.045, 0.045, 1.72, 10), trimMat, [sx, 1.62, 0.08], [Math.PI / 2, 0, 0]);
+      addPart(chassisGroup, new THREE.CylinderGeometry(0.042, 0.042, 1.04, 10), trimMat, [sx, 1.24, -0.78], [0.58, 0, 0]);
+      addPart(chassisGroup, new THREE.CylinderGeometry(0.042, 0.042, 1.12, 10), trimMat, [sx, 1.28, 0.88], [-0.42, 0, 0]);
+    }
+    addPart(chassisGroup, new THREE.BoxGeometry(1.26, 0.10, 0.12), darkMetalMat, [0, 1.70, -0.62]);
+    const barLed = addPart(chassisGroup, new THREE.BoxGeometry(1.12, 0.055, 0.04), headlightMat, [0, 1.70, -0.69]);
+    headlightMeshes.push(barLed);
+    // Bucket seats + rear spare off-road tire + twin exhausts
+    for (const sx of [-0.38, 0.38]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.46, 0.62, 0.14), darkMetalMat, [sx, 1.02, 0.25], [-0.22, 0, 0]);
+      addPart(chassisGroup, new THREE.CylinderGeometry(0.05, 0.05, 0.42, 10), chromeMat, [sx * 0.8, 0.62, 1.98], [Math.PI / 2, 0, 0]);
+    }
+    addPart(chassisGroup, new THREE.CylinderGeometry(0.42, 0.42, 0.28, 18), tireMat, [0, 1.18, 1.48], [0.35, 0, Math.PI / 2]);
+    for (const hx of [-0.54, 0.54]) {
+      const hl = addPart(chassisGroup, new THREE.CylinderGeometry(0.11, 0.11, 0.08, 14), headlightMat, [hx, 0.78, -1.90], [Math.PI / 2, 0, 0]);
+      headlightMeshes.push(hl);
+    }
+    const tl = addPart(chassisGroup, new THREE.BoxGeometry(1.32, 0.06, 0.05), taillightMat, [0, 0.96, 1.92]);
+    taillightMeshes.push(tl);
+    addPart(chassisGroup, new THREE.BoxGeometry(0.95, 0.16, 0.58), damageGlowMat, [0, 0.94, 1.12]);
+  } else if (isSedan) {
+    // --- VANGUARD M8 ARMORED TACTICAL SPORT SEDAN ---
+    const sedanGeo = createExtrudedVehicleProfile(
+      [
+        [2.32, 0.34],
+        [2.36, 0.72],
+        [2.16, 0.94],
+        [0.98, 1.04],
+        [0.36, 1.48],
+        [-0.96, 1.48],
+        [-1.72, 1.04],
+        [-2.28, 0.98],
+        [-2.32, 0.44],
+        [-1.85, 0.30],
+        [1.85, 0.30],
+      ],
+      2.02,
+      0.08,
+      0.055,
+    );
+    addPart(chassisGroup, sedanGeo, paintMat, [0, 0, 0]);
+    // Armored tinted cabin glass + brushed chrome beltline trim
+    addPart(chassisGroup, new THREE.BoxGeometry(1.66, 0.58, 0.06), glassMat, [0, 1.24, -0.66], [0.84, 0, 0]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.86, 0.38, 1.62), glassMat, [0, 1.24, 0.24]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.58, 0.62, 0.06), glassMat, [0, 1.24, 1.26], [-0.96, 0, 0]);
+    // Executive vertical twin-kidney armored front grille
+    for (const gx of [-0.26, 0.26]) {
+      addPart(chassisGroup, new THREE.BoxGeometry(0.42, 0.36, 0.10), darkMetalMat, [gx, 0.66, -2.35]);
+      addPart(chassisGroup, new THREE.BoxGeometry(0.46, 0.04, 0.11), chromeMat, [gx, 0.84, -2.35]);
+    }
+    // Swept LED headlights & full-width lightbar taillights + subtle lip spoiler
+    for (const hx of [-0.74, 0.74]) {
+      const hl = addPart(chassisGroup, new THREE.BoxGeometry(0.36, 0.075, 0.06), headlightMat, [hx, 0.80, -2.30], [0, hx < 0 ? 0.14 : -0.14, 0]);
+      headlightMeshes.push(hl);
+    }
+    const tl = addPart(chassisGroup, new THREE.BoxGeometry(1.68, 0.065, 0.05), taillightMat, [0, 0.86, 2.30]);
+    taillightMeshes.push(tl);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.78, 0.06, 0.16), trimMat, [0, 1.04, 2.22]);
+    // Articulated opening driver door
+    driverDoorPivot = new THREE.Group();
+    driverDoorPivot.position.set(-1.02, 0.76, -0.58);
+    chassisGroup.add(driverDoorPivot);
+    addPart(driverDoorPivot, new THREE.BoxGeometry(0.08, 0.60, 1.08), paintMat, [0, 0, 0.54]);
+    addPart(driverDoorPivot, new THREE.BoxGeometry(0.06, 0.34, 0.90), glassMat, [0.02, 0.44, 0.54]);
+    addPart(chassisGroup, new THREE.BoxGeometry(1.08, 0.18, 0.65), damageGlowMat, [0, 1.02, -1.55]);
   }
 
   // --- 4 ARTICULATED HIGH-DETAIL FORGED WHEELS (Cars Only) ---

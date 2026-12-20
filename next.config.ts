@@ -24,18 +24,7 @@ const nextConfig = (phase: string): NextConfig => ({
   productionBrowserSourceMaps: false,
   outputFileTracingExcludes: {
     '**': [
-      'node_modules/three/**',
-      'node_modules/lucide-react/**',
-      'node_modules/motion/**',
-      'node_modules/@vis.gl/**',
-      'node_modules/firebase/**',
-      'node_modules/@types/**',
-      'node_modules/typescript/**',
-      'node_modules/eslint*/**',
-      'node_modules/@firebase/eslint-plugin-security-rules/**',
-      'node_modules/tsx/**',
-      'node_modules/esbuild/**',
-      'node_modules/.cache/**',
+      '**/node_modules/**',
       'public/images/**',
       '.next-dev/**',
       '.git/**',
@@ -47,24 +36,34 @@ const nextConfig = (phase: string): NextConfig => ({
     pagesBufferLength: 1,
   },
   experimental: {
-    webpackBuildWorker: true,
-    parallelServerBuildTraces: true,
+    webpackBuildWorker: false,
+    parallelServerCompiles: false,
+    parallelServerBuildTraces: false,
     webpackMemoryOptimizations: true,
-    cpus: 2,
+    preloadEntriesOnStart: false,
+    serverComponentsHmrCache: false,
+    staticGenerationMaxConcurrency: 4,
+    devtoolSegmentExplorer: false,
+    cpus: 4,
     workerThreads: false,
     optimizePackageImports: ['lucide-react', '@vis.gl/react-google-maps', 'motion'],
   },
-  webpack: (config, {dev}) => {
-    // HMR is disabled in AI Studio via DISABLE_HMR env var.
-    // Do not modify—file watching is disabled to prevent flickering during agent edits.
-    if (dev && process.env.DISABLE_HMR === 'true') {
-      config.watchOptions = {
-        ignored: /.*/,
-      };
-    }
-    config.cache = false;
-    return config;
-  },
+  turbopack: {},
+  ...(phase === PHASE_DEVELOPMENT_SERVER
+    ? {
+        webpack: (config: { watchOptions?: { ignored?: RegExp }; cache?: boolean }, {dev}: {dev: boolean}) => {
+          // HMR is disabled in AI Studio via DISABLE_HMR env var.
+          // Do not modify—file watching is disabled to prevent flickering during agent edits.
+          if (dev && process.env.DISABLE_HMR === 'true') {
+            config.watchOptions = {
+              ignored: /.*/,
+            };
+          }
+          config.cache = false;
+          return config;
+        },
+      }
+    : {}),
 });
 
 export default nextConfig;

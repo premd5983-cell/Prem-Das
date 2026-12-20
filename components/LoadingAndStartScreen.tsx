@@ -165,11 +165,11 @@ export function LoadingAndStartScreen({
   const isMatchLoad = phase === 'match_loading';
   const stages = isMatchLoad ? MATCH_STAGES : BOOT_STAGES;
   const stageIndex = Math.min(stages.length - 1, Math.floor((progress / 100) * stages.length));
-  const bgImage = isMatchLoad ? mapTheme.loadingImage : '/images/map_tokyo_rain.jpg';
+  const bgImage = isMatchLoad ? mapTheme.loadingImage : '/images/hero_loading_keyart.jpg';
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-[#070a10]"
+      className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden bg-[#1e293b]"
       data-testid={
         isMatchLoad
           ? 'match-loading-screen'
@@ -178,7 +178,7 @@ export function LoadingAndStartScreen({
             : 'boot-loading-screen'
       }
     >
-      {/* Full-bleed Atmospheric Key Art */}
+      {/* Full-bleed Atmospheric Key Art Banner */}
       <div className="absolute inset-0">
         <Image
           src={bgImage}
@@ -186,9 +186,9 @@ export function LoadingAndStartScreen({
           fill
           priority
           referrerPolicy="no-referrer"
-          className="object-cover object-center opacity-80 scale-[1.01]"
+          className="object-cover object-center opacity-95 scale-[1.01]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#060910]/92 via-[#060910]/45 to-[#060910]/55" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0f172a]/72 via-[#0f172a]/24 to-[#0f172a]/35" />
       </div>
 
       {/* Main Centered Content — Ultra-Clean & Modern */}
